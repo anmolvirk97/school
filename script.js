@@ -381,7 +381,7 @@ function stats(cls) {
     const mf = D[P.marks(cls, sub)] || {};
     Object.entries(mf.tests || {}).forEach(([tid, t]) => {
       const ms = (mf.marks || {})[tid] || {}, vals = [];
-      Object.entries(ms).forEach(([sid, e]) => { if (!st[sid] || !numE(e)) return; const p = e.m / e.max * 100; st[sid].pts.push({ x: t.name, y: p, date: t.date, sub, term: !!t.term }); (st[sid].sub[sub] = st[sid].sub[sub] || []).push(p); vals.push(p); });
+      Object.entries(ms).forEach(([sid, e]) => { if (!st[sid] || !numE(e)) return; const p = e.m / e.max * 100; st[sid].pts.push({ x: t.name, y: p, date: t.date, sub, term: !!t.term, m: e.m, max: e.max }); (st[sid].sub[sub] = st[sid].sub[sub] || []).push(p); vals.push(p); });
       tests.push({ sub, tid, name: t.name, date: t.date, max: t.max, n: vals.length, avg: avg(vals) });
     });
     const ch = (D[P.syl(cls, sub)] || {}).chapters || [], tc = ch.filter(taught).length, en = (D[P.nb(cls, sub)] || {}).entries || {};
@@ -446,7 +446,7 @@ const tLbl = (c, sub, t) => t.term && subMode(c, sub) === "grade" ? "Grade" : "/
 V.marks = async host => {
   setTitle("Test marks", "Set the test once, then tap names to enter marks.");
   if (!pairs().length) return host.innerHTML = noAccess("Ask the admin to assign a class and subject to you.");
-  host.innerHTML = `<div class="card"><div class="row">${pairHTML("m")}</div><div id="tchb"></div><div class="row"><input id="tname" class="hide" placeholder="Test name (e.g. Unit 1)" aria-label="Test name"></div><div id="tcc"></div><div class="row"><input id="trm" placeholder="Remarks (optional)" aria-label="Remarks"></div><div class="row"><input id="max" type="number" inputmode="numeric" placeholder="Max marks"><input id="tdate" type="date" value="${today()}" aria-label="Test date"></div><div class="row chips">${[10, 20, 25, 40, 50, 100].map(n => `<button type="button" class="chip" data-a="mMaxSet" data-n="${n}">${n}</button>`).join("")}</div><p></p><button class="btn" data-a="mStart">Start entry</button></div>
+  host.innerHTML = `<div class="card"><div class="row">${pairHTML("m")}</div><div id="tchb"></div><div class="row"><input id="tname" class="hide" placeholder="Test name (e.g. Unit 1)" aria-label="Test name"></div><div id="tcc"></div><div class="row"><input id="trm" placeholder="Remarks (optional)" aria-label="Remarks"></div><div class="row"><input id="max" type="number" inputmode="numeric" placeholder="Max marks"><input id="tdate" type="date" value="${today()}" aria-label="Test date"></div><div class="row chips">${[10, 20, 25, 40, 50, 100].map(n => `<button type="button" class="chip" data-a="mMaxSet" data-n="${n}">${n}</button>`).join("")}</div><p></p><div class="row"><button class="btn" data-a="mStart">Start entry</button><button class="btn alt" data-a="jiMarks">Paste / import JSON</button></div></div>
    <div id="mhist"></div><div id="mentry"></div>`;
   fillPair("m"); A.pairDone_m = () => { mHist(); mChapters(); }; mHist(); mChapters();
 };
@@ -483,7 +483,7 @@ async function mRun(host, c, s, tid, quiet, local) {
   M = { path, cls: c, sub: s, tid, max: t.max, t, mode: t.term ? subMode(c, s) : "marks" };
   rmark({ v: t.term ? "term" : "marks", c, s, tid, term: t.term || "", t: (t.term ? "Term exam" : "Test marks") + " · " + c + " " + s + " · " + t.name });
   entry(host, { id: "m", cls: c, note: `<b>${esc(t.name)}</b> · ${esc(s)} · ${tMaxTxt(t, c, s)} · ${fmtD(t.date)}${t.rm ? " · " + esc(t.rm) : ""}${syl}`,
-    tools: (M.mode === "marks" ? `<button class="btn alt sm" data-a="mGrid">Quick grid</button>` : "") + `<button class="btn alt sm" data-a="mAbs">Mark remaining absent</button><button class="btn alt sm" data-a="mManage">Edit / delete entries</button>`,
+    tools: (M.mode === "marks" ? `<button class="btn alt sm" data-a="mGrid">Quick grid</button>` : "") + `<button class="btn alt sm" data-a="mAbs">Mark remaining absent</button><button class="btn alt sm" data-a="jiMarks">Import JSON</button><button class="btn alt sm" data-a="mManage">Edit / delete entries</button>`,
     done: x => !!mk(x.id), tail: x => { const e = mk(x.id); return e ? esc(mTxt(e)) : ""; }, pick: mOpen });
   if (!quiet) host.scrollIntoView({ behavior: "smooth" });
 }
@@ -710,7 +710,7 @@ function sylHTML(ch, tm, hi, chi, tp) {
 V.nb = host => {
   setTitle("Notebooks", "One tap per chapter: done, partial, pending.");
   if (!pairs().length) return host.innerHTML = noAccess("Ask the admin to assign a class and subject to you.");
-  host.innerHTML = `<div class="card"><div class="row">${pairHTML("n")}<input id="ndate" type="date" value="${today()}" aria-label="Date"></div>${SYL_TERMS.length ? `<div class="row"><select id="nterm" data-c="nTermCh" aria-label="Term">${SYL_TERMS.map(t => `<option ${t === termNow() ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>` : ""}<p></p><div class="row"><button class="btn" data-a="nOpen">Open</button><button class="btn alt" data-a="nChapters">Syllabus</button></div></div><div id="nbody"></div>`;
+  host.innerHTML = `<div class="card"><div class="row">${pairHTML("n")}<input id="ndate" type="date" value="${today()}" aria-label="Date"></div>${SYL_TERMS.length ? `<div class="row"><select id="nterm" data-c="nTermCh" aria-label="Term">${SYL_TERMS.map(t => `<option ${t === termNow() ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>` : ""}<p></p><div class="row"><button class="btn" data-a="nOpen">Open</button><button class="btn alt" data-a="nChapters">Syllabus</button><button class="btn alt" data-a="jiNb">Import JSON</button></div></div><div id="nbody"></div>`;
   fillPair("n");
 };
 async function nbLoad() {
@@ -732,7 +732,7 @@ function nbDraw() {
   $("nbody").innerHTML = `<div class="seg" role="tablist"><button class="${N.view === "entry" ? "on" : ""}" data-a="nView" data-v="entry">Enter</button><button class="${N.view === "grid" ? "on" : ""}" data-a="nView" data-v="grid">Grid</button><button class="${N.view === "heat" ? "on" : ""}" data-a="nView" data-v="heat">Heatmap</button></div>${na ? `<p class="row"><button class="link" data-a="nArch">Archive (${na})</button></p>` : ""}<div id="nmain"></div>`;
   if (N.view === "heat") return nbHeat();
   if (N.view === "grid") return nbGrid();
-  entry($("nmain"), { id: "n", cls: N.cls, note: `<b>${esc(N.sub)}</b> · ${fmtD(N.date)}${N.term ? " · " + esc(N.term) : ""} · ${chFor(N.ch, N.term).filter(x => taught(x.c)).length} chapters being checked${nDates()}`, done: s => !!ne(s.id), tail: s => { const e = ne(s.id); if (e) return nbDone(e, N.ch) + "/" + nbTot(e, N.ch); const p = nPrev(s.id); return p ? `<span class="prev">last ${esc(fmtD(p.d))} · ${nbDone(p.e, N.ch)}/${nbTot(p.e, N.ch)}</span>` : ""; }, tools: `<button class="btn alt sm" data-a="nClsAll">Whole class: all done</button><button class="btn alt sm" data-a="nClsLast">Whole class: same as last</button><button class="btn alt sm" data-a="nDay">Move / delete this date's entries</button>`, pick: nOpenStu });
+  entry($("nmain"), { id: "n", cls: N.cls, note: `<b>${esc(N.sub)}</b> · ${fmtD(N.date)}${N.term ? " · " + esc(N.term) : ""} · ${chFor(N.ch, N.term).filter(x => taught(x.c)).length} chapters being checked${nDates()}`, done: s => !!ne(s.id), tail: s => { const e = ne(s.id); if (e) return nbDone(e, N.ch) + "/" + nbTot(e, N.ch); const p = nPrev(s.id); return p ? `<span class="prev">last ${esc(fmtD(p.d))} · ${nbDone(p.e, N.ch)}/${nbTot(p.e, N.ch)}</span>` : ""; }, tools: `<button class="btn alt sm" data-a="nClsAll">Whole class: all done</button><button class="btn alt sm" data-a="nClsLast">Whole class: same as last</button><button class="btn alt sm" data-a="jiNb">Import JSON</button><button class="btn alt sm" data-a="nDay">Move / delete this date's entries</button>`, pick: nOpenStu });
 }
 /* whole class in one go (only students with no entry on this date); then open or tap just the exceptions */
 function nbClassFill(mode) {
@@ -1067,7 +1067,7 @@ A.tOptCh = () => { if ($("tprev")) tPrev(); };
 
 /* ----- entry: my class and other classes, one subject at a time ----- */
 function tEnter(host) {
-  host.innerHTML = `<div class="card"><div class="row">${pairHTML("t")}${termSel()}</div><div class="row"><input id="tmax" type="number" inputmode="decimal" placeholder="Max marks (e.g. 80)" aria-label="Max marks"><input id="tth" class="hide" type="number" inputmode="decimal" placeholder="Theory max (e.g. 70)" aria-label="Theory max marks"><input id="tas" class="hide" type="number" inputmode="decimal" placeholder="Assessment max (e.g. 10)" aria-label="Assessment max marks"><input id="tdt" type="date" value="${today()}" aria-label="Exam date"></div><p class="sub" id="tinfo"></p><button class="btn" data-a="tStart">Start entry</button><p class="sub">To correct the exam's date or max marks, or delete it, use Test marks → Test history.</p></div><div id="mentry"></div>`;
+  host.innerHTML = `<div class="card"><div class="row">${pairHTML("t")}${termSel()}</div><div class="row"><input id="tmax" type="number" inputmode="decimal" placeholder="Max marks (e.g. 80)" aria-label="Max marks"><input id="tth" class="hide" type="number" inputmode="decimal" placeholder="Theory max (e.g. 70)" aria-label="Theory max marks"><input id="tas" class="hide" type="number" inputmode="decimal" placeholder="Assessment max (e.g. 10)" aria-label="Assessment max marks"><input id="tdt" type="date" value="${today()}" aria-label="Exam date"></div><p class="sub" id="tinfo"></p><div class="row"><button class="btn" data-a="tStart">Start entry</button><button class="btn alt" data-a="jiMarks">Paste / import JSON</button></div><p class="sub">To correct the exam's date or max marks, or delete it, use Test marks → Test history.</p></div><div id="mentry"></div>`;
   if (myClasses().includes(TM.c)) $("tc").value = TM.c;
   fillPair("t"); if (subjectsOf($("tc").value).includes(TM.s)) $("ts").value = TM.s;
   A.pairDone_t = tInfo; tInfo();
@@ -1192,6 +1192,7 @@ A.tCardsGo = () => {
 
 /* ===== reports for the principal (PDF): notebooks, marks, calls, class record, fines, attendance ===== */
 const PR = { per: "week", cls: "", sel: {} };
+const prPct = () => { try { return localStorage.prpct !== "0"; } catch { return true; } };
 const ymd = d => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const dAdd = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const fmtFull = d => d ? new Date(d + "T00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
@@ -1213,6 +1214,7 @@ function prHTML() {
    <h4 style="margin:12px 0 4px">Subjects for notebook &amp; marks records</h4><div class="xsets" id="prsubs"></div>
    <div class="row"><select id="pror" aria-label="Page"><option value="portrait">Portrait A4</option><option value="landscape">Landscape A4</option></select></div>
    <label class="cb" style="margin-top:10px"><input type="checkbox" id="prbr" checked> Start each record on a new page</label>
+   <label class="cb" style="margin-top:8px"><input type="checkbox" id="prpct" ${prPct() ? "checked" : ""}> Show percentage column in the marks record <small>(only tests the student appeared in)</small></label>
    <p></p><button class="btn" data-a="prGo">${ic("print", 18)} Print / save PDF</button><div class="err" id="prerr" role="alert"></div></div>`;
 }
 function prInit() {
@@ -1236,6 +1238,7 @@ A.prGo = b => busy(b, async () => {
   $("prerr").textContent = "";
   try {
     const c = PR.cls, inch = inchargeClasses().includes(c), allSubs = subjectsOf(c), chosen = [...document.querySelectorAll("#prsubs input:checked")].map(i => i.value), subs = allSubs.filter(x => chosen.includes(x)), rg = prRange(), cats = [...document.querySelectorAll("#prcats input:checked")].map(i => i.value);
+    const pcOn = !!($("prpct") && $("prpct").checked); try { localStorage.prpct = pcOn ? "1" : "0"; } catch { }
     if (!cats.length) throw new Error("Tick at least one record.");
     if ((cats.includes("nb") || cats.includes("mk")) && !subs.length) throw new Error("Tick at least one subject for the notebook / marks records.");
     await load([...allSubs.flatMap(s => [P.marks(c, s), P.nb(c, s), P.syl(c, s)]), ...(inch ? ["fines", "calls", "fees", "attendance"].map(k => P.k(k, c)) : [])], true);
@@ -1257,12 +1260,12 @@ A.prGo = b => busy(b, async () => {
       sec.push(h);
     }
     if (cats.includes("mk")) {
-      let h = `<h3>Marks record</h3>`;
+      let h = `<h3>Marks record</h3>` + (pcOn ? `<p class="sub">Percentage = marks obtained ÷ maximum marks of the tests the student appeared in. Absent or not-entered tests are left out; (3/4) means appeared in 3 of 4 tests.</p>` : "");
       subs.forEach(sub => {
         const ts = mkTests(sub); h += `<h4>${esc(sub)}</h4>`; if (!ts.length) { h += `<p class="sub">No test held in this period.</p>`; return; }
-        const rows = stu.map(s => { const ps = []; const cells = ts.map(x => { const e = x.ms[s.id]; if (!e) return ""; if (e.ab) return "Ab"; if (e.g) return esc(e.g); if (!numE(e)) return ""; const p = e.m / e.max * 100; ps.push(p); return `<span class="${p < pass ? "fail" : ""}">${e.m}</span>`; }); return tr([esc(s.name), ...cells, ps.length ? `<b>${Math.round(avg(ps))}%</b>` : "—"]); });
-        const foot = `<tr class="avr"><td><b>Class average</b></td>${ts.map(x => { const v = Object.values(x.ms).filter(numE).map(e => e.m); return `<td>${v.length ? fmt1(avg(v)) : ""}</td>`; }).join("")}<td></td></tr>`;
-        h += tbl(["Student", ...ts.map(x => `${esc(x.t.name)}<br><small>${fmtD(x.t.date)} · ${tLbl(c, sub, x.t)}</small>`), "Avg %"], [...rows, foot], "mst");
+        const rows = stu.map(s => { let got = 0, out = 0, n = 0; const cells = ts.map(x => { const e = x.ms[s.id]; if (!e) return ""; if (e.ab) return "Ab"; if (e.g) return esc(e.g); if (!numE(e)) return ""; got += e.m; out += e.max; n++; const p = e.m / e.max * 100; return `<span class="${p < pass ? "fail" : ""}">${e.m}</span>`; }); return tr([esc(s.name), ...cells, ...(pcOn ? [out ? `<b>${fmt1(got / out * 100)}%</b> <small>(${n}/${ts.length})</small>` : "—"] : [])]); });
+        const foot = `<tr class="avr"><td><b>Class average</b></td>${ts.map(x => { const v = Object.values(x.ms).filter(numE).map(e => e.m); return `<td>${v.length ? fmt1(avg(v)) : ""}</td>`; }).join("")}${pcOn ? "<td></td>" : ""}</tr>`;
+        h += tbl(["Student", ...ts.map(x => `${esc(x.t.name)}<br><small>${fmtD(x.t.date)} · ${tLbl(c, sub, x.t)}</small>`), ...(pcOn ? ["Percentage"] : [])], [...rows, foot], "mst");
       });
       sec.push(h);
     }
@@ -2019,7 +2022,7 @@ A.repSheet = () => {
   printHTML(`${rhead("Class " + I.cls + " marks sheet")}<table class="pt"><tr><th>Student</th>${subs.map(s => `<th>${esc(s)} %</th>`).join("")}<th>Overall %</th><th>Notebook %</th></tr>${st.rows.map(r => `<tr><td>${esc(r.s.name)}</td>${subs.map(s => `<td>${r0(avg(r.sub[s] || []))}</td>`).join("")}<td><b>${r0(r.avg)}</b></td><td>${r0(r.nb)}</td></tr>`).join("")}<tr><td><b>Class average</b></td>${subs.map(s => `<td>${r0(avg(st.rows.flatMap(r => r.sub[s] || [])))}</td>`).join("")}<td><b>${r0(st.classAvg)}</b></td><td>${r0(st.nbPct)}</td></tr></table>`);
 };
 /* ----- report cards: the teacher chooses what each card contains ----- */
-const RC_DEF = { logo: 1, sub: 1, tests: 1, term: 1, nb: 1, fine: 1, fee: 1, att: 1, calls: 0, attn: 1, sg: ["Class teacher"], par: 1 };
+const RC_DEF = { logo: 1, sub: 1, tests: 1, pct: 1, term: 1, nb: 1, fine: 1, fee: 1, att: 1, calls: 0, attn: 1, sg: ["Class teacher"], par: 1 };
 const rcOpt = () => { try { return Object.assign({}, RC_DEF, JSON.parse(localStorage.rcopt || "{}")); } catch { return Object.assign({}, RC_DEF); } };
 function termTable(cls, sid, subs) {
   const terms = S.cfg.terms.filter(t => subs.some(s => getAt(D[P.marks(cls, s)] || {}, ["tests", tTid(t)]))); if (!terms.length) return "";
@@ -2032,7 +2035,11 @@ function cardHTML(r, st, o) {
   let h = `<section class="rc">${rhead("Progress report", o.logo)}<h2>${esc(r.s.name)} <small>Class ${esc(I.cls)}${r.s.roll ? " · Roll " + esc(r.s.roll) : ""}</small></h2>`;
   if (o.sub) h += `<table class="pt"><tr><th>Subject</th><th>Tests</th><th>Average</th><th>Class avg</th></tr>${subs.map(s => { const v = r.sub[s] || []; return `<tr><td>${esc(s)}</td><td>${v.length}</td><td><b>${r0(avg(v))}</b></td><td>${r0(avg(st.rows.flatMap(x => x.sub[s] || [])))}</td></tr>`; }).join("")}<tr><td><b>Overall</b></td><td>${r.pts.length}</td><td><b>${r0(r.avg)}</b></td><td>${r0(st.classAvg)}</td></tr></table>`;
   if (o.term) h += termTable(I.cls, sid, subs);
-  if (o.tests) h += `<h4>Test details</h4><table class="pt">${tests.map(p => `<tr><td>${esc(p.sub)}</td><td>${esc(p.x)}</td><td>${fmtD(p.date)}</td><td>${Math.round(p.y)}%</td></tr>`).join("") || "<tr><td>No tests recorded.</td></tr>"}</table>`;
+  if (o.tests) {
+    const ab = []; subs.forEach(sub => { const f = D[P.marks(I.cls, sub)] || {}; Object.entries(f.tests || {}).forEach(([tid, t]) => { const e = getAt(f, ["marks", tid, sid]); if (!t.term && e && e.ab) ab.push({ sub, x: t.name, date: t.date, ab: 1 }); }); });
+    const rowsT = [...tests, ...ab].sort((a, b) => a.sub.localeCompare(b.sub) || a.date.localeCompare(b.date));
+    h += `<h4>Test details</h4><table class="pt"><tr><th>Subject</th><th>Test</th><th>Date</th><th>Marks</th>${o.pct ? "<th>%</th>" : ""}</tr>${rowsT.map(p => `<tr><td>${esc(p.sub)}</td><td>${esc(p.x)}</td><td>${fmtD(p.date)}</td><td>${p.ab ? "Absent" : p.m != null ? esc(p.m) + "/" + esc(p.max) : "—"}</td>${o.pct ? `<td>${p.ab ? "—" : Math.round(p.y) + "%"}</td>` : ""}</tr>`).join("") || "<tr><td>No tests recorded.</td></tr>"}</table>${o.pct && rowsT.length ? `<p class="sub">Percentage is calculated only for tests the student appeared in.</p>` : ""}`;
+  }
   if (o.nb) h += `<h4>Notebooks</h4><table class="pt"><tr><th>Subject</th><th>Chapters done</th><th>%</th></tr>${subs.map(s => { const ch = (D[P.syl(I.cls, s)] || {}).chapters || [], en = (D[P.nb(I.cls, s)] || {}).entries || {}, d = Object.keys(en).filter(k => en[k][sid]).sort().pop(), t = d ? nbTot(en[d][sid], ch) : 0; return `<tr><td>${esc(s)}</td><td>${d && t ? nbDone(en[d][sid], ch) + "/" + t + " · " + fmtD(d) : "—"}</td><td>${d && t ? Math.round(nbDone(en[d][sid], ch) / t * 100) + "%" : "—"}</td></tr>`; }).join("")}</table>`;
   if (inch && o.att) { const rows = attRows(I.cls, sid, y); h += `<h4>Attendance ${fyLab(y)}</h4>` + (rows.length ? `<table class="pt"><tr><th>Month</th><th>Working days</th><th>Absent</th><th>Leaves</th></tr>${rows.map(x => `<tr><td>${esc(monthLabel(x.m))}</td><td>${x.wd ?? "—"}</td><td>${x.a}</td><td>${x.l}</td></tr>`).join("")}<tr><td><b>Total</b></td><td></td><td><b>${rows.reduce((n, x) => n + x.a, 0)}</b></td><td><b>${rows.reduce((n, x) => n + x.l, 0)}</b></td></tr></table>` : `<p>No attendance entered.</p>`); }
   if (inch && (o.fine || o.fee)) h += `<p>${o.fine ? `Fines pending: <b>${rupee(fineDue(I.cls, sid))}</b>` : ""}${o.fine && o.fee ? " · " : ""}${o.fee ? (() => { const c = fyCalc(I.cls, y, sid); return `Fees ${fyLab(y)}: <b>${esc(c.r ? fyText(I.cls, y, sid) : "no record")}</b>${c.owedM > 0 ? ` (${fyM(c.owedM)} pending)` : ""}${c.bal != null ? ` · due ${rupee(c.bal)}` : ""}`; })() : ""}</p>`;
@@ -2042,7 +2049,7 @@ function cardHTML(r, st, o) {
 }
 function rcAsk(scope) {
   const o = rcOpt(), inch = inchargeClasses().includes(I.cls);
-  const L = [["sub", "Subject-wise summary (tests, average, class average)"], ["tests", "Test-by-test marks"], ["term", "Term exam marks"], ["nb", "Notebook status"], ["att", "Absent days & leaves (month-wise)", 1], ["fine", "Fines pending", 1], ["fee", "Fees (month-wise status)", 1], ["calls", "Parent call notes", 1], ["attn", "Attention / at-risk note"], ["logo", "School logo in the header"]];
+  const L = [["sub", "Subject-wise summary (tests, average, class average)"], ["tests", "Test-by-test marks"], ["pct", "Percentage column in test-by-test marks (only tests appeared in)"], ["term", "Term exam marks"], ["nb", "Notebook status"], ["att", "Absent days & leaves (month-wise)", 1], ["fine", "Fines pending", 1], ["fee", "Fees (month-wise status)", 1], ["calls", "Parent call notes", 1], ["attn", "Attention / at-risk note"], ["logo", "School logo in the header"]];
   sheetL(`<h2>What should the report card show?</h2><p class="sub">Tick the details to include. Your choice is remembered.</p><div class="xsets" id="rcchk">${L.filter(x => !x[2] || inch).map(([k, v]) => `<label class="cb"><input type="checkbox" value="${k}" ${o[k] ? "checked" : ""}> ${v}</label>`).join("")}</div><h4>Signatures</h4>${sgBoxes("rcsg", o.sg || ["Class teacher"], false)}<div class="xsets"><label class="cb"><input type="checkbox" id="rcpar" ${o.par ? "checked" : ""}> Parent signature line</label></div><p></p><div class="row"><button class="btn" data-a="rcGo" data-s="${scope}" style="flex:2">${ic("print", 18)} Print ${scope === "all" ? "whole class" : "this student"}</button><button class="btn alt" data-a="close">Cancel</button></div>`);
 }
 A.rcGo = b => {
@@ -2166,6 +2173,245 @@ A.shSync = b => busy(b, async () => {
     try { rows += (await api("POST", "/admin/sheets/sync", body)).rows; } catch (e) { $("shlog").innerHTML = `<span style="color:var(--red)">Stopped at ${esc(t)}: ${esc(e.message)}</span>`; return; }
   }
   $("shlog").innerHTML = `<span class="ok">Done.</span> ${rows} rows are up to date in the Google Sheet.`; shStatus();
+});
+
+/* ===== JSON import: paste text or open a .json file for test marks and notebook checking =====
+   Nothing is saved until the teacher has seen the summary and tapped Save. Rows that cannot be used are listed and skipped. */
+const JI = { kind: "", ctx: {}, plan: null, ow: false };
+const JMAX = 1500000, jiStr = v => String(v ?? "").trim();
+const JFORMAT = {
+  marks: `{
+  "class": "8A",                      (optional: taken from the screen)
+  "subject": "Maths",                 (optional: taken from the screen)
+  "test": { "name": "Unit 1", "date": "2026-12-04", "max": 20 },
+  "marks": [
+    { "student": "Aarav Sharma", "marks": 18 },
+    { "roll": "2", "marks": 15.5, "remark": "Good effort" },
+    { "student": "Kabir Das", "absent": true }
+  ]
+}
+
+• Students are matched by "student" (name), "roll" or "id".
+• Absent: "absent": true, or "marks": "A".
+• Rows with no marks are ignored.
+• If a test is already open (or exists with the same name and date) "test" can be left out.
+• Term exams: use "test": { "term": "Half Yearly", "date": "...", "max": 80 }.
+• Graded subjects: "grade": "A". Theory + assessment subjects: "theory": 60, "assessment": 8.
+• Short form: "marks": { "Aarav Sharma": 18, "Kabir Das": "A" }`,
+  nb: `{
+  "class": "8A",                      (optional: taken from the screen)
+  "subject": "Maths",                 (optional: taken from the screen)
+  "date": "2026-12-04",               (optional: taken from the screen)
+  "term": "Term 1",                   (optional)
+  "entries": [
+    { "student": "Aarav Sharma", "all": "done" },
+    { "roll": "2", "chapters": { "1": "done", "2": "partial", "Fractions": "pending" }, "remark": "Neat work" },
+    { "student": "Kabir Das", "done": [1, 2], "partial": [3], "pending": [4] }
+  ]
+}
+
+• Chapters are given by their number (as shown in the grid) or by name.
+• Status: done, partial or pending (1, 2 or 0 also work).
+• Checked chapters that you do not mention are saved as pending. "all" sets every chapter first.
+• Chapter remarks: "chapterRemarks": { "2": "Redo page 14" }.
+• Rows with no chapter status are ignored.`
+};
+
+function jiParse(txt) {
+  let t = String(txt || "").replace(/^\uFEFF/, "").trim();
+  if (!t) throw new Error("Paste the JSON first, or choose a .json file.");
+  if (t.length > JMAX) throw new Error("That JSON is too large (the limit is about 1 MB).");
+  const f = /^```[a-z]*\s*([\s\S]*?)\s*```$/i.exec(t); if (f) t = f[1];               // copied from a chat with code fences
+  let j; try { j = JSON.parse(t); } catch (e1) { try { j = JSON.parse(t.replace(/[\u201C\u201D]/g, '"')); } catch { throw new Error("This is not valid JSON (" + e1.message + "). Check the commas, quotes and brackets."); } }
+  if (!j || typeof j !== "object") throw new Error("The JSON must look like { ... } or [ ... ]. Use “Insert example”.");
+  return j;
+}
+/* class + subject the teacher may edit */
+function jiTarget(j, ctx) {
+  const c = cc(jiStr(j.class ?? j.cls) || ctx.cls), sb = cs(jiStr(j.subject ?? j.sub) || ctx.sub);
+  if (!c || !sb) throw new Error("Say which class and subject: add \"class\" and \"subject\" to the JSON, or choose them on the screen first.");
+  if (!pairs().some(p => p.cls === c && p.sub === sb)) throw new Error("Cannot import: " + whyNo(c, sb) + ".");
+  return { c, sb };
+}
+/* one row of the JSON -> one student of the class (id, then roll, then exact name) */
+function jiStu(c, r) {
+  const list = classStudents(c), id = jiStr(r.id ?? r.studentId), roll = jiStr(r.roll ?? r.rollNo), nm0 = jiStr(r.student ?? r.name);
+  if (id) { const s = list.find(x => x.id === id); if (s) return { s }; }
+  if (roll) {
+    const m = list.filter(x => jiStr(x.roll) === roll);
+    if (m.length > 1) return { err: `roll ${roll} belongs to more than one student in ${c}` };
+    if (m.length === 1) return !nm0 || nameSim(nk(nm0), nk(m[0].name)) >= .5 ? { s: m[0] } : { err: `roll ${roll} is ${m[0].name}, not “${nm0}”` };
+    if (!nm0) return { err: `roll ${roll} not found in ${c}` };
+  }
+  if (nm0) {
+    const k = nk(nm0), m = list.filter(x => nk(x.name) === k);
+    if (m.length === 1) return { s: m[0] };
+    if (m.length > 1) return { err: `“${nm0}” matches more than one student (add the roll number)` };
+    const best = list.map(x => ({ x, sc: nameSim(k, nk(x.name)) })).sort((a, z) => z.sc - a.sc)[0];
+    return { err: `student “${nm0}” not found in ${c}` + (best && best.sc >= .6 ? ` (did you mean “${best.x.name}”?)` : "") };
+  }
+  return { err: "a row has no student name or roll number" };
+}
+/* a list of rows, or a { name: value } shortcut */
+function jiRows(v, keyName, valName) {
+  if (Array.isArray(v)) return v;
+  if (v && typeof v === "object") return Object.entries(v).map(([k, x]) => x && typeof x === "object" && !Array.isArray(x) && valName !== "chapters" ? Object.assign({ [keyName]: k }, x) : { [keyName]: k, [valName]: x });
+  return [];
+}
+
+async function jiPlanMarks(j, ctx, ow) {
+  if (Array.isArray(j)) j = { marks: j };
+  const { c, sb } = jiTarget(j, ctx), path = P.marks(c, sb); await load([path], true);
+  const f = D[path] || {}, tj = j.test && typeof j.test === "object" ? j.test : {}, by = S.me.name + " (import)", now = Date.now(), notes = [], bad = [], md0 = subMode(c, sb);
+  const termIn = jiStr(tj.term ?? j.term) || ctx.term || ""; let term = "";
+  if (termIn) { term = S.cfg.terms.find(t => nk(t) === nk(termIn)) || ""; if (!term) throw new Error(`Exam term “${termIn}” is not in the Exam terms list (Admin → Settings).`); }
+  let tid, t, newT = null;
+  if (term) {
+    tid = tTid(term); t = getAt(f, ["tests", tid]);
+    if (t && tj.max != null && +tj.max > 0 && +tj.max !== t.max) notes.push(`This exam already exists out of ${t.max}; the JSON says ${tj.max}. The saved maximum is used.`);
+    if (!t) {
+      const date = nd(tj.date ?? "") || nd(ctx.date ?? "") || today(); let max = +(tj.max ?? ctx.max) || 0, th = 0, am = 0;
+      if (md0 === "split") { th = +(tj.theoryMax ?? ctx.th) || 0; am = +(tj.assessmentMax ?? ctx.am) || 0; if (!(th > 0) || !(am > 0)) throw new Error(`${term} does not exist yet for ${c} ${sb}. Add "theoryMax" and "assessmentMax" to the test block (or fill them in on the screen).`); max = th + am; }
+      else if (md0 !== "grade" && !(max > 0)) throw new Error(`${term} does not exist yet for ${c} ${sb}. Add "max" to the test block (or fill in the max marks on the screen).`);
+      newT = { name: term + " Exam", date, max, term, by: S.me.name }; if (md0 === "split") { newT.tmax = th; newT.amax = am; }
+    }
+  } else {
+    const name = jiStr(tj.name);
+    if (!name) {
+      if (M && M.path === path && M.tid) { tid = M.tid; t = getAt(f, ["tests", tid]); }
+      if (!t) throw new Error("Add a \"test\" block with name, date and max (or open a test first and import into it).");
+    } else {
+      const date = nd(tj.date ?? "") || nd(ctx.date ?? "") || today(), ex = Object.entries(f.tests || {}).find(([, x]) => !x.term && nk(x.name) === nk(name) && x.date === date);
+      if (ex) { [tid, t] = ex; if (tj.max != null && +tj.max > 0 && +tj.max !== t.max) notes.push(`Test “${name}” already exists out of ${t.max}; the JSON says ${tj.max}. The saved maximum is used.`); }
+      else { const max = +(tj.max ?? ctx.max) || 0; if (!(max > 0)) throw new Error("Add \"max\" (maximum marks) to the test block."); tid = slug(name) + "_" + date; newT = { name, date, max, by: S.me.name }; }
+    }
+  }
+  const T = t || newT, mode = T.term ? md0 : "marks", ex = getAt(f, ["marks", tid]) || {};
+  const rows = jiRows(j.marks ?? j.rows ?? j.students ?? j.results, "student", "marks");
+  if (!rows.length) throw new Error("No marks found. Add a \"marks\" list (see the example).");
+  if (rows.length > 600) throw new Error("Too many rows (limit 600 per import).");
+  const map = new Map(); let kept = 0, blank = 0, dup = 0;
+  rows.forEach(r => {
+    if (!r || typeof r !== "object") { bad.push("a row is not an object { ... }"); return; }
+    const m = jiStu(c, r); if (m.err) { bad.push(m.err); return; } const s = m.s;
+    const rem = jiStr(r.remark ?? r.remarks ?? r.r), raw = r.marks ?? r.mark ?? r.score ?? r.total, hasRaw = raw != null && jiStr(raw) !== "", grade = jiStr(r.grade), th = r.theory ?? r.th, as = r.assessment ?? r.as;
+    const num = x => typeof x === "number" ? x : /^\d*\.?\d+$/.test(jiStr(x)) ? Number(jiStr(x)) : NaN; let rec;
+    if (r.absent === true || /^(a|ab|abs|absent)$/i.test(jiStr(raw))) rec = { ab: 1, max: T.max, r: rem, by, t: now };
+    else if (mode === "grade") {
+      if (!grade) { if (!hasRaw) { blank++; return; } bad.push(`${s.name}: this exam is graded, so a "grade" is needed`); return; }
+      const g = gradeList().find(x => nk(x) === nk(grade)); if (!g) { bad.push(`${s.name}: grade “${grade}” is not in the grades list`); return; }
+      rec = { g }; if (hasRaw) { const v = num(raw); if (!(T.max > 0 && v >= 0 && v <= T.max)) { bad.push(`${s.name}: marks “${jiStr(raw)}” are not between 0 and ${T.max}`); return; } rec.m = v; rec.max = T.max; }
+      Object.assign(rec, { r: rem, by, t: now });
+    } else if (mode === "split" && th != null && as != null && jiStr(th) !== "" && jiStr(as) !== "") {
+      const a = num(th), b = num(as);
+      if (!(T.tmax > 0 && T.amax > 0)) { bad.push(`${s.name}: this exam has no theory / assessment maximum, give the total only`); return; }
+      if (!(a >= 0 && a <= T.tmax && b >= 0 && b <= T.amax)) { bad.push(`${s.name}: theory must be 0–${T.tmax} and assessment 0–${T.amax}`); return; }
+      rec = { th: a, as: b, m: Math.round((a + b) * 100) / 100, max: T.max, r: rem, by, t: now };
+    } else {
+      if (!hasRaw) { blank++; return; }
+      const v = num(raw); if (!(v >= 0 && v <= T.max)) { bad.push(`${s.name}: marks “${jiStr(raw)}” are not between 0 and ${T.max}`); return; }
+      rec = { m: v, max: T.max, r: rem, by, t: now };
+    }
+    if (ex[s.id] && !ow) { kept++; return; }
+    if (map.has(s.id)) dup++; map.set(s.id, { k: `marks.${tid}.${s.id}`, v: rec });
+  });
+  const ops = map.size ? [...(newT ? [{ k: "tests." + tid, v: newT }] : []), ...map.values()] : [];
+  return { kind: "marks", c, sb, path, tid, ops, n: map.size, kept, blank, dup, bad, notes, isNew: !!newT && map.size > 0, title: `${c} ${sb} · ${T.name} · ${fmtD(T.date)} · out of ${T.max}` };
+}
+
+async function jiPlanNb(j, ctx, ow) {
+  if (Array.isArray(j)) j = { entries: j };
+  const { c, sb } = jiTarget(j, ctx), date = nd(j.date ?? "") || nd(ctx.date ?? "");
+  if (!date) throw new Error("Add the \"date\" (like 2026-12-04) to the JSON, or choose it on the screen.");
+  const { sp, ep } = nbPaths(c, sb), [sy] = await load([sp, ep], true), ch = (sy && sy.chapters) || [];
+  const termIn = jiStr(j.term) || ctx.term || termNow(), term = SYL_TERMS.find(t => nk(t) === nk(termIn));
+  if (!term) throw new Error(`Term “${termIn}” should be one of: ${SYL_TERMS.join(", ")}.`);
+  const vis = chFor(ch, term).map((x, k) => Object.assign({ j: k }, x)).filter(x => taught(x.c));
+  if (!vis.length) throw new Error(`No chapters are being checked for ${c} ${sb} in ${term}. Mark them as taught in Notebooks → Syllabus first.`);
+  const keys = new Map(), addK = (k, x) => { if (!k) return; if (!keys.has(k)) keys.set(k, new Set()); keys.get(k).add(x); };
+  vis.forEach(x => { addK(nk(chNo(x.c, x.j)), x); addK(nk(x.c.n), x); addK(nk(chLbl(x.c)), x); });
+  const find = key => { const l = [...(keys.get(nk(key)) || [])]; return l.length === 1 ? l[0] : l.length ? "amb" : null; };
+  const jst = v => v == null || jiStr(v) === "" ? undefined : v === true ? 1 : v === false ? 0 : typeof v === "number" ? ([0, 1, 2].includes(v) ? v : null) : stCode(v);
+  const by = S.me.name + " (import)", now = Date.now(), warn = new Set(), bad = [], map = new Map(), ex = (D[ep] || {}).entries || {}; let kept = 0, dup = 0;
+  const rows = jiRows(j.entries ?? j.notebook ?? j.rows ?? j.students, "student", "chapters").map(r => typeof r === "string" ? r : r);
+  if (!rows.length) throw new Error("No entries found. Add an \"entries\" list (see the example).");
+  if (rows.length > 600) throw new Error("Too many rows (limit 600 per import).");
+  rows.forEach(r0 => {
+    let r = r0; if (!r || typeof r !== "object") { bad.push("a row is not an object { ... }"); return; }
+    if (typeof r.chapters === "string") r = Object.assign({}, r, { all: r.chapters, chapters: null });
+    const m = jiStu(c, r); if (m.err) { bad.push(m.err); return; } const s = m.s, st = new Array(ch.length).fill(0); let any = false;
+    const set = (key, val) => {
+      const x = find(key); if (x === "amb") { warn.add(`chapter “${key}” matches more than one chapter: use the chapter name`); return; } if (!x) { warn.add(`chapter “${key}” is not being checked in ${sb} ${term}`); return; }
+      const v = jst(val); if (v === undefined) return; if (v === null) { warn.add(`status “${jiStr(val)}” not understood (use done, partial or pending)`); return; } st[x.i] = v; any = true;
+    };
+    if (r.all != null) { const v = jst(r.all); if (v === null) warn.add(`status “${jiStr(r.all)}” not understood (use done, partial or pending)`); else if (v !== undefined) { vis.forEach(x => st[x.i] = v); any = true; } }
+    const cm = r.chapters ?? r.status;
+    if (Array.isArray(cm)) cm.forEach(o => { if (o && typeof o === "object") set(o.chapter ?? o.name ?? o.no ?? o.number, o.status ?? o.state); });
+    else if (cm && typeof cm === "object") Object.entries(cm).forEach(([k, v]) => set(k, v));
+    [["done", 1], ["partial", 2], ["pending", 0]].forEach(([k, v]) => { if (Array.isArray(r[k])) r[k].forEach(key => set(key, v)); });
+    if (!any) { bad.push(`${s.name}: no chapter status given`); return; }
+    const rec = { s: st, by, t: now, tm: term }, rem = jiStr(r.remark ?? r.remarks ?? r.r); if (rem) rec.r = rem;
+    if (r.chapterRemarks && typeof r.chapterRemarks === "object") { const cr = {}; Object.entries(r.chapterRemarks).forEach(([k, v]) => { const x = find(k); if (x && x !== "amb" && jiStr(v)) cr[x.i] = jiStr(v); else if (jiStr(v)) warn.add(`remark for chapter “${k}” skipped (chapter not found)`); }); if (Object.keys(cr).length) rec.cr = cr; }
+    if (getAt(ex, [date, s.id]) && !ow) { kept++; return; }
+    if (map.has(s.id)) dup++; map.set(s.id, { k: `entries.${date}.${s.id}`, v: rec });
+  });
+  return { kind: "nb", c, sb, path: ep, ep, date, term, ops: [...map.values()], n: map.size, kept, blank: 0, dup, bad, notes: [...warn], title: `${c} ${sb} · ${fmtFull(date)} · ${term} · ${vis.length} chapters checked` };
+}
+
+function jiPreviewHTML(p) {
+  const li = a => a.map(x => `<li>${esc(x)}</li>`).join(""), unit = p.kind === "marks" ? "marks" : "notebook entries";
+  const lines = [`<b>${p.n}</b> ${unit} ready to save${p.isNew ? " (the test will be created)" : ""}.`];
+  if (p.kept) lines.push(`${p.kept} already saved and will be kept as they are.`); if (p.blank) lines.push(`${p.blank} rows without marks ignored.`); if (p.dup) lines.push(`${p.dup} students repeated: the last row is used.`);
+  return `<div class="card" style="margin:12px 0"><b>${esc(p.title)}</b><p>${lines.join("<br>")}</p>
+   ${p.bad.length ? `<details ${p.n ? "" : "open"}><summary><b class="fail">${p.bad.length} ${p.bad.length === 1 ? "row" : "rows"} will be skipped</b></summary><ul>${li(p.bad.slice(0, 15))}${p.bad.length > 15 ? `<li>…and ${p.bad.length - 15} more</li>` : ""}</ul></details>` : ""}
+   ${p.notes.length ? `<details><summary><b>${p.notes.length} ${p.notes.length === 1 ? "note" : "notes"}</b></summary><ul>${li(p.notes.slice(0, 10))}</ul></details>` : ""}
+   ${p.kept || JI.ow ? `<label class="cb"><input type="checkbox" data-c="jiOw" ${JI.ow ? "checked" : ""}> Replace entries that are already saved</label>` : ""}
+   <p></p><button class="btn" data-a="jiSave" ${p.n ? "" : "disabled"}>Save ${p.n} ${unit}</button></div>`;
+}
+async function jiRun() {
+  const err = $("jerr"), pv = $("jprev"); if (!err || !pv) return; err.textContent = ""; pv.innerHTML = ""; JI.plan = null;
+  try { const j = jiParse($("jtxt").value); JI.plan = await (JI.kind === "marks" ? jiPlanMarks : jiPlanNb)(j, JI.ctx, !!JI.ow); pv.innerHTML = jiPreviewHTML(JI.plan); }
+  catch (e) { err.textContent = e.message || "Could not read this JSON."; }
+}
+function jiOpen(kind) {
+  JI.kind = kind; JI.plan = null; JI.ow = false;
+  if (kind === "nb") JI.ctx = { cls: $("nc") ? $("nc").value : "", sub: $("ns") ? $("ns").value : "", date: $("ndate") ? $("ndate").value : "", term: $("nterm") ? $("nterm").value : "" };
+  else if ($("mc")) JI.ctx = { cls: $("mc").value, sub: $("ms").value, date: $("tdate") ? $("tdate").value : "", max: $("max") ? +$("max").value || 0 : 0 };
+  else JI.ctx = { cls: $("tc") ? $("tc").value : "", sub: $("ts") ? $("ts").value : "", term: TM.term, date: $("tdt") ? $("tdt").value : "", max: $("tmax") ? +$("tmax").value || 0 : 0, th: $("tth") ? +$("tth").value || 0 : 0, am: $("tas") ? +$("tas").value || 0 : 0 };
+  sheetL(`<h2>${kind === "marks" ? "Import test marks from JSON" : "Import notebook checking from JSON"}</h2><p class="sub">Paste the JSON or choose a .json file, then tap Check. You see a summary first; nothing is saved until you tap Save.</p>
+   <input type="file" id="jfile" data-c="jiFile" accept=".json,application/json,text/plain" aria-label="JSON file"><p></p>
+   <textarea id="jtxt" rows="9" spellcheck="false" autocapitalize="none" autocomplete="off" aria-label="JSON" placeholder='{ "marks": [ { "student": "Name", "marks": 18 } ] }' style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px"></textarea>
+   <div class="err" id="jerr" role="alert"></div>
+   <div class="row"><button class="btn alt sm" data-a="jiExample">Insert example${JI.ctx.cls ? " for " + esc(JI.ctx.cls) : ""}</button><button class="btn" data-a="jiCheck" style="flex:2">Check</button></div><div id="jprev"></div>
+   <details class="syl"><summary><b>Format help</b></summary><pre style="white-space:pre-wrap;font-size:12px;margin:8px 0">${esc(JFORMAT[kind])}</pre></details>
+   <div class="row"><button class="btn alt" data-a="close">Cancel</button></div>`);
+}
+A.jiMarks = () => { if (!pairs().length) return; jiOpen("marks"); };
+A.jiNb = () => { if (!pairs().length) return; jiOpen("nb"); };
+A.jiFile = async b => { const f = b.files && b.files[0]; if (!f) return; if (f.size > JMAX) { $("jerr").textContent = "That file is too large (limit about 1 MB)."; return; } try { $("jtxt").value = await f.text(); } catch { $("jerr").textContent = "Could not read that file."; return; } jiRun(); };
+A.jiCheck = b => busy(b, jiRun);
+A.jiOw = b => { JI.ow = b.checked; return jiRun(); };
+A.jiExample = b => busy(b, async () => {
+  const x = JI.ctx, c = x.cls, sb = x.sub; if (!c || !sb) return; let o;
+  const st = classStudents(c).slice(0, 60);
+  if (JI.kind === "marks") {
+    o = { class: c, subject: sb, test: x.term ? { term: x.term, date: x.date || today(), max: x.max || 100 } : { name: "Unit 1", date: x.date || today(), max: x.max || 20 }, marks: st.map(s => Object.assign({ student: s.name }, s.roll ? { roll: String(s.roll) } : {}, subMode(c, sb) === "grade" && x.term ? { grade: "" } : {}, { marks: null })) };
+  } else {
+    const [sy] = await load([P.syl(c, sb)]), term = x.term || termNow(), vis = chFor((sy && sy.chapters) || [], term).map((q, k) => Object.assign({ j: k }, q)).filter(q => taught(q.c));
+    o = { class: c, subject: sb, date: x.date || today(), term, entries: st.map(s => Object.assign({ student: s.name }, s.roll ? { roll: String(s.roll) } : {}, { chapters: Object.fromEntries(vis.map(q => [chNo(q.c, q.j), ""])) })) };
+  }
+  $("jtxt").value = JSON.stringify(o, null, 2); $("jprev").innerHTML = ""; $("jerr").textContent = JI.kind === "marks" ? "Fill in the marks (replace null), then tap Check." : "Fill in done / partial / pending for each chapter, then tap Check.";
+});
+A.jiSave = b => busy(b, async () => {
+  const p = JI.plan; if (!p || !p.ops.length) return;
+  patchQAll(p.path, p.ops, e => toast("Import was not saved: " + e.message, true));
+  closeSheet(true); toast(`${p.n} ${p.kind === "marks" ? "marks" : "notebook entries"} saved`);
+  try {
+    if (p.kind === "marks") {
+      if ($("mc") && $("mc").value === p.c && $("ms").value === p.sb) { await mRun($("mentry"), p.c, p.sb, p.tid, false, true); mHist(); }
+      else if ($("tc") && !$("mc") && $("tc").value === p.c && $("ts").value === p.sb && $("mentry")) { await mRun($("mentry"), p.c, p.sb, p.tid, false, true); if (typeof tInfo === "function") tInfo(); }
+    } else if ($("nbody") && N.ep === p.ep && N.date === p.date) nbDraw();
+  } catch { }
 });
 
 /* ===== export.js ===== */
