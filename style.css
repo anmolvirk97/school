@@ -542,3 +542,8 @@ html[data-fx=new] .side .sky .ksun{animation:sunPulse 5s ease-in-out infinite}
 
 /* test entry: only this test's chapters open, the rest of the syllabus sits behind "Show full syllabus" */
 .syl.more{margin-top:6px;background:transparent}.syl.more summary{color:var(--mut)}
+/* entry sheets: Save / Next buttons and the "Saved" confirmation */
+.okline{color:var(--green);font-weight:800;margin:6px 0}.sn{margin-top:4px}
+/* reports to submit: class picker is a compact grid; each class starts on a new page in the PDF */
+.xsets.xs2{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
+.rp .prc+.prc{break-before:page;page-break-before:always}
