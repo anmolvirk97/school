@@ -323,6 +323,9 @@ function entryNext(id, sid) {      // next student who still has no entry; null 
   const o = ENT[id], all = o.order ? o.order() : entStudents(o.cls), i = all.findIndex(s => s.id === sid);
   return [...all.slice(i + 1), ...all.slice(0, i)].find(s => !o.done(s)) || null;
 }
+/* Entry sheets: "Save" keeps the same student open (so you can make another entry for them); "Next" moves on to the next student. */
+const snRow = (save, next, id) => { const d = id ? ` data-id="${esc(id)}"` : ""; return `<div class="row sn"><button class="btn" data-a="${save}"${d} style="flex:2">Save</button><button class="btn alt" data-a="${next}"${d}>Next ›</button></div>`; };
+const okLine = on => on ? `<p class="okline" role="status">✔ Saved. Edit and save again if needed, or tap Next.</p>` : "";
 
 /* ---------- tiny SVG charts ---------- */
 function spark(vals, w = 96, h = 30) {
@@ -511,28 +514,30 @@ function mgSave(inp) {
   patchQ(path, [{ k: `marks.${tid}.${id}`, v: rec, base: e && e.t != null ? e.t : null }], err => { if (M.path === path && M.tid === tid) { toast(name + ": marks were not saved. " + err.message, true); if ($("mgrid")) mGridDraw(); } });
   inp.value = rec ? (rec.ab ? "A" : rec.m) : ""; row.classList.remove("bad"); row.classList.toggle("ok", !!rec); mgCount();
 }
-function mOpen(id) {
+function mOpen(id, saved) {
   const s = stuById(id), e = mk(id) || { m: "", max: M.max, r: "" }, md = M.mode, T = M.t || {};
   let body;
   if (md === "grade") body = `<p class="sub">Award a grade for this exam. Marks are optional and are not printed on mark sheets or report cards.</p><select id="mg" aria-label="Grade" autofocus><option value="">Choose grade</option>${gradeList().map(g => `<option ${e.g === g ? "selected" : ""}>${esc(g)}</option>`).join("")}</select><p></p><div class="mrow"><input class="big" id="mm" type="number" inputmode="decimal" aria-label="Marks (optional)" enterkeyhint="done" value="${e.m ?? ""}" placeholder="Marks (optional)"><b>/</b><input class="big" id="mx" type="number" inputmode="decimal" aria-label="Max marks" value="${e.max || M.max || ""}" placeholder="Max"></div>`;
   else if (md === "split") body = `<p class="sub">Type the total, or enter theory and assessment (both optional) and the total is calculated. Only the total is printed on mark sheets and report cards.</p><div class="m3"><label class="mc">Theory<input class="big" id="mth" type="number" inputmode="decimal" value="${e.th ?? ""}" placeholder="–"><small>/ ${T.tmax ?? "?"}</small></label><label class="mc">Assessment<input class="big" id="mas" type="number" inputmode="decimal" enterkeyhint="done" value="${e.as ?? ""}" placeholder="–"><small>/ ${T.amax ?? "?"}</small></label><label class="mc">Total<input class="big" id="mtt" type="number" inputmode="decimal" value="${e.m ?? ""}" placeholder="0" autofocus><small>/ ${M.max}</small></label></div><p class="sub" id="mtot"></p>`;
   else body = `<div class="mrow"><input class="big" id="mm" type="number" inputmode="decimal" aria-label="Marks" enterkeyhint="done" value="${e.m ?? ""}" placeholder="0" autofocus><b>/</b><input id="mx" type="hidden" value="${e.max}"><b id="mxt">${e.max}</b><button type="button" class="link" data-a="mMax">edit max</button></div>`;
-  sheet(`<h2>${esc(s.name)}</h2>${e.ab ? `<p class="sub">Currently marked absent.</p>` : ""}${body}
+  sheet(`<h2>${esc(s.name)}</h2>${okLine(saved)}${e.ab ? `<p class="sub">Currently marked absent.</p>` : ""}${body}
    <p><input id="mr" placeholder="Remark (optional)" value="${esc(e.r || "")}" style="width:100%"></p>
-   <div class="row"><button class="btn" data-a="mSave" data-id="${esc(id)}" style="flex:2">Save &amp; next</button><button class="btn alt" data-a="mSkip" data-id="${esc(id)}">Skip</button></div>
+   ${snRow("mSave", "mSkip", id)}
    <div class="row"><button class="btn alt sm" data-a="mAbsOne" data-id="${esc(id)}">Absent / did not give test</button>${mk(id) ? `<button class="btn alt sm" data-a="mDelOne" data-id="${esc(id)}">Delete entry</button>` : ""}</div><div class="err" id="e2"></div>`);
-  $("sheet").onkeydown = ev => { if (ev.key === "Enter" && ev.target.tagName !== "SELECT") A.mSave($("sheet").querySelector("[data-a=mSave]")); };
+  $("sheet").onkeydown = ev => { if (ev.key === "Enter" && ev.target.tagName !== "SELECT" && ev.target.tagName !== "BUTTON") A.mSave($("sheet").querySelector("[data-a=mSave]")); };
+  if (saved) { const nb = $("sheet").querySelector("[data-a=mSkip]"); if (nb) nb.focus(); }
   if (md === "split") { const tt = $("mtt"), upd = () => { const x = $("mth").value, y = $("mas").value, both = x !== "" && y !== ""; tt.readOnly = both; if (both) tt.value = Math.round((+x + +y) * 100) / 100; $("mtot").textContent = both ? "Total is calculated from theory + assessment." : (x !== "" || y !== "") ? "Enter both theory and assessment to calculate the total." : ""; }; ["mth", "mas"].forEach(i => $(i).addEventListener("input", upd)); upd(); }
 }
-A.mSkip = b => { if (!closeSheet()) return; const n = entryNext("m", b.dataset.id); n ? mOpen(n.id) : 0; };
-async function mPut(id, rec) {
+A.mSkip = b => { if (!closeSheet()) return; const n = entryNext("m", b.dataset.id); n ? mOpen(n.id) : toast("No more students without an entry."); };
+async function mPut(id, rec, adv) {
   const old = mk(id), path = M.path, tid = M.tid, name = stuById(id).name;
   patchQ(path, [{ k: `marks.${tid}.${id}`, v: rec, base: old && old.t != null ? old.t : null }], e => {
     const here = M.path === path && M.tid === tid; if (here) entryDraw("m");
     if (here && e.conflict && e.conflict[0].current) return mConflict(id, rec, e.conflict[0].current);
     toast(name + ": marks were not saved. " + e.message, true);
   });
-  entryDraw("m"); const n = entryNext("m", id); dirty = false; n ? mOpen(n.id) : closeSheet(true);
+  entryDraw("m"); dirty = false;
+  if (adv) { const n = entryNext("m", id); n ? mOpen(n.id) : closeSheet(true); } else { mOpen(id, true); }       // Save stays on this student, Absent moves on
 }
 A.mSave = b => busy(b, async () => {
   const id = b.dataset.id, r = $("mr").value.trim(), by = S.me.name, t = Date.now(), er = x => ($("e2").textContent = x);
@@ -556,7 +561,7 @@ A.mSave = b => busy(b, async () => {
   if (v === "" || +v < 0 || +v > mx) return er("Marks must be between 0 and " + mx + ".");
   return mPut(id, { m: +v, max: mx, r, by, t });
 });
-A.mAbsOne = b => busy(b, () => mPut(b.dataset.id, { ab: 1, max: ($("mx") && +$("mx").value) || M.max || 0, r: $("mr").value.trim(), by: S.me.name, t: Date.now() }));
+A.mAbsOne = b => busy(b, () => mPut(b.dataset.id, { ab: 1, max: ($("mx") && +$("mx").value) || M.max || 0, r: $("mr").value.trim(), by: S.me.name, t: Date.now() }, true));
 A.mDelOne = b => {
   if (!confirm("Delete this student's entry for the test?")) return;
   patchQ(M.path, [{ k: `marks.${M.tid}.${b.dataset.id}`, v: null }], e => { toast("Not deleted: " + e.message, true); if ($("m-ls")) entryDraw("m"); });
@@ -662,11 +667,11 @@ function mConflict(id, mine, theirs) {
   if (!theirs) return mOpen(id);
   conflictSheet(stuById(id).name + ": already saved", { by: theirs.by, t: theirs.t, text: mTxt(theirs) }, { text: mTxt(mine) }, "mKeep", "mMine");
 }
-A.mKeep = () => { setAt(M.path, `marks.${M.tid}.${CF.id}`, CF.theirs); try { localStorage["c_" + M.path] = JSON.stringify(D[M.path]); } catch { } entryDraw("m"); const n = entryNext("m", CF.id); dirty = false; n ? mOpen(n.id) : closeSheet(true); };
+A.mKeep = () => { setAt(M.path, `marks.${M.tid}.${CF.id}`, CF.theirs); try { localStorage["c_" + M.path] = JSON.stringify(D[M.path]); } catch { } entryDraw("m"); dirty = false; mOpen(CF.id, true); };
 A.mMine = b => busy(b, async () => {
   try { await patch(M.path, [{ k: `marks.${M.tid}.${CF.id}`, v: Object.assign({}, CF.mine, { t: Date.now() }), base: CF.theirs.t != null ? CF.theirs.t : null }]); }
   catch (x) { if (x.conflict) return mConflict(CF.id, CF.mine, x.conflict[0].current); return toast(x.message, true); }
-  entryDraw("m"); const n = entryNext("m", CF.id); dirty = false; n ? mOpen(n.id) : closeSheet(true);
+  entryDraw("m"); dirty = false; mOpen(CF.id, true);
 });
 
 /* ---------- Notebooks ---------- */
@@ -932,17 +937,17 @@ A.chSave = b => busy(b, async () => {
   const imp = await chImpacts(); if (imp.length) return chReview(imp);
   chCommit({});
 });
-function nOpenStu(id) {
-  const e = ne(id), tm = e ? e.tm || "" : N.term; NS = { id, tm, vis: chFor(N.ch, tm), st: N.ch.map((c, i) => e ? (e.s[i] || 0) : 0), cr: Object.assign({}, e && e.cr), r: e ? e.r || "" : "", detail: NS.detail || false, rem: false };
+function nOpenStu(id, saved) {
+  const e = ne(id), tm = e ? e.tm || "" : N.term; NS = { id, tm, vis: chFor(N.ch, tm), st: N.ch.map((c, i) => e ? (e.s[i] || 0) : 0), cr: Object.assign({}, e && e.cr), r: e ? e.r || "" : "", detail: NS.detail || false, rem: false, saved: !!saved };
   sheet(""); nbMark(id); nsDraw();
 }
 function nsDraw() {
   if (NS.rem) return nsRemDraw();
   const s = stuById(NS.id), t = N.ch.map((c, i) => c).filter(taught).length;
-  $("sheet").innerHTML = `<div class="row between"><h2>${esc(s.name)}</h2><button class="link" data-a="nsMode">${NS.detail ? "Quick strip" : "Individual entry"}</button></div><p class="sub">${fmtD(N.date)} · ${esc(N.sub)}${NS.tm ? " · " + esc(NS.tm) : ""} · ${NS.detail ? "Set each chapter and add remarks" : "Tap a chapter to cycle done → partial → pending"}</p>${(() => { const p = ne(NS.id) ? null : nPrev(NS.id); return p ? `<p class="sub">Last checked ${esc(fmtD(p.d))}: ${nbDone(p.e, N.ch)}/${nbTot(p.e, N.ch)} chapters done. Use “Same as last entry” to start from it.</p>` : ""; })()}` +
+  $("sheet").innerHTML = `<div class="row between"><h2>${esc(s.name)}</h2><button class="link" data-a="nsMode">${NS.detail ? "Quick strip" : "Individual entry"}</button></div><p class="sub">${fmtD(N.date)} · ${esc(N.sub)}${NS.tm ? " · " + esc(NS.tm) : ""} · ${NS.detail ? "Set each chapter and add remarks" : "Tap a chapter to cycle done → partial → pending"}</p>${okLine(NS.saved && !dirty)}${(() => { const p = ne(NS.id) ? null : nPrev(NS.id); return p ? `<p class="sub">Last checked ${esc(fmtD(p.d))}: ${nbDone(p.e, N.ch)}/${nbTot(p.e, N.ch)} chapters done. Use “Same as last entry” to start from it.</p>` : ""; })()}` +
     (NS.detail ? `<div class="chl">${chGroups(NS.vis).map(g => bkHead(g.b) + g.items.map(({ c, i, j }) => `<div class="crow ${taught(c) ? "" : "dim"}"><span class="cl">${esc(chNo(c, j))}. ${esc(c.n)}</span><select data-c="nsSel" data-i="${i}" ${taught(c) ? "" : "disabled"} aria-label="Chapter ${esc(chNo(c, j))} status"><option value="1" ${NS.st[i] === 1 ? "selected" : ""}>Done</option><option value="2" ${NS.st[i] === 2 ? "selected" : ""}>Partial</option><option value="0" ${NS.st[i] === 0 ? "selected" : ""}>Pending</option></select><input class="cr" data-i="${i}" placeholder="Remark" value="${esc(NS.cr[i] || "")}" ${taught(c) ? "" : "disabled"}></div>`).join("")).join("")}</div><p><input id="nr" placeholder="Overall remark (optional)" value="${esc(NS.r)}" style="width:100%"></p>`
       : `${chGroups(NS.vis).map(g => bkHead(g.b) + `<div class="chs">${g.items.map(({ c, i, j }) => `<button class="ch s${NS.st[i]}" data-a="nbCh" data-i="${i}" title="${esc(c.n)}" ${taught(c) ? "" : "disabled"}>Ch ${esc(chNo(c, j))}<br>${taught(c) ? SYM[NS.st[i]] : "–"}</button>`).join("")}</div><p class="sub chnames">${g.items.map(({ c, j }) => `${esc(chNo(c, j))}. ${esc(c.n)}`).join(" · ")}</p>`).join("")}`) +
-    `<div class="row"><button class="btn alt" data-a="nsAll">All done</button><button class="btn alt" data-a="nsLast">Same as last entry</button></div>${NS.detail ? "" : `<p></p><button class="btn alt" data-a="nsRem" style="width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Remarks${NS.r ? ": " + esc(NS.r) : ""}</button>`}<p></p><div class="row"><button class="btn" data-a="nsSave" style="flex:2">Save &amp; next</button><button class="btn alt" data-a="nsSkip">Skip</button></div>${ne(NS.id) ? `<p></p><button class="btn alt sm" data-a="nsDel">Delete this entry</button>` : ""}<div class="err" id="e2"></div>`;
+    `<div class="row"><button class="btn alt" data-a="nsAll">All done</button><button class="btn alt" data-a="nsLast">Same as last entry</button></div>${NS.detail ? "" : `<p></p><button class="btn alt" data-a="nsRem" style="width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Remarks${NS.r ? ": " + esc(NS.r) : ""}</button>`}<p></p>${snRow("nsSave", "nsSkip")}${ne(NS.id) ? `<p></p><button class="btn alt sm" data-a="nsDel">Delete this entry</button>` : ""}<div class="err" id="e2"></div>`;
 }
 const nsKeep = () => { if (NS.detail) { document.querySelectorAll(".cr").forEach(i => { i.value.trim() ? NS.cr[i.dataset.i] = i.value.trim() : delete NS.cr[i.dataset.i]; }); const r = $("nr"); if (r) NS.r = r.value; } };
 /* quick remarks screen: tap buttons to build the remark, or open the keyboard */
@@ -1008,7 +1013,7 @@ A.nsLast = () => {
   if (!d) return toast("No earlier entry for this student.", true);
   nsKeep(); NS.st = N.ch.map((c, i) => NS.vis.some(x => x.i === i) ? en[d][NS.id].s[i] || 0 : 0); dirty = true; nsDraw(); toast("Copied from " + fmtD(d));
 };
-A.nsSkip = () => { if (!closeSheet()) return; const n = entryNext("n", NS.id); if (n) nOpenStu(n.id); };
+A.nsSkip = () => { if (!closeSheet()) return; const n = entryNext("n", NS.id); n ? nOpenStu(n.id) : toast("No more students without an entry."); };
 A.nsSave = b => busy(b, async () => {
   nsKeep(); const id = NS.id, v = { s: NS.st, by: S.me.name, t: Date.now() }, old = ne(id);
   if (NS.tm) v.tm = NS.tm; if (Object.keys(NS.cr).length) v.cr = NS.cr; if (NS.r.trim()) v.r = NS.r.trim();
@@ -1020,14 +1025,14 @@ A.nsSave = b => busy(b, async () => {
   });
   nsDone(id);
 });
-function nsDone(id) { entryDraw("n"); dirty = false; const n = entryNext("n", id); n ? nOpenStu(n.id) : (closeSheet(true), toast("Everyone in this class is done")); }
+function nsDone(id) { entryDraw("n"); dirty = false; NS.saved = true; nsDraw(); }          // Save stays on this student; Next moves on
 const nbText = e => `${nbDone(e, N.ch)}/${nbTot(e, N.ch)} chapters done`;
 function nConflict(id, mine, theirs) { CF = { id, mine, theirs }; conflictSheet(stuById(id).name + ": notebook already saved", { by: theirs.by, t: theirs.t, text: nbText(theirs) }, { text: nbText(mine) }, "nKeep", "nMine"); }
-A.nKeep = () => { setAt(N.ep, `entries.${N.date}.${CF.id}`, CF.theirs); try { localStorage["c_" + N.ep] = JSON.stringify(D[N.ep]); } catch { } nsDone(CF.id); };
+A.nKeep = () => { setAt(N.ep, `entries.${N.date}.${CF.id}`, CF.theirs); try { localStorage["c_" + N.ep] = JSON.stringify(D[N.ep]); } catch { } entryDraw("n"); nOpenStu(CF.id, true); };
 A.nMine = b => busy(b, async () => {
   try { await patch(N.ep, [{ k: `entries.${N.date}.${CF.id}`, v: Object.assign({}, CF.mine, { t: Date.now() }), base: CF.theirs.t != null ? CF.theirs.t : null }]); }
   catch (x) { if (x.conflict && x.conflict[0].current) return nConflict(CF.id, CF.mine, x.conflict[0].current); return toast(x.message, true); }
-  nsDone(CF.id);
+  entryDraw("n"); nOpenStu(CF.id, true);
 });
 
 /* ===== term.js ===== */
@@ -1190,8 +1195,13 @@ A.tCardsGo = () => {
   printHTML(chunk(d.rows, n).map(g => `<div class="mpg n${n}">${g.map(r => miniCard(TM.cls, TM.term, r, d, o, col)).join("")}</div>`).join(""), "@page{size:A4 portrait;margin:8mm}");
 };
 
-/* ===== reports for the principal (PDF): notebooks, marks, calls, class record, fines, attendance ===== */
-const PR = { per: "week", cls: "", sel: {} };
+/* ===== reports for the principal (PDF): notebooks, marks, calls, class record, fines, attendance =====
+   One PDF can hold several classes. The teacher's choices on this screen (classes, period, records, subjects, page options)
+   are remembered per profile on the server (S.me.prefs.pr), so they come back on the next visit and on any device. */
+const PRCAT = [["nb", "Notebook record"], ["mk", "Marks record (tests)"], ["cl", "Parent calls record", 1], ["cr", "Class record (summary per student)", 1], ["fi", "Fines & dues", 1], ["at", "Attendance", 1]];
+const PRCAT_DEF = ["nb", "mk", "cl"];
+const PR = { per: "week", cls: [], cats: null, subs: null, or: "portrait", br: true, pct: true };      // cats / subs null = nothing chosen yet: use the defaults
+let prSent = "";
 const prPct = () => { try { return localStorage.prpct !== "0"; } catch { return true; } };
 const ymd = d => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const dAdd = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -1206,42 +1216,81 @@ function prRange() {
   const f = $("prf") && $("prf").value, e = $("prt") && $("prt").value; if (!f || !e || f > e) throw new Error("Pick a valid From and To date.");
   return { from: f, to: e, kind: "Progress" };
 }
+
+/* ---- remembered choices ---- */
+const prSaved = () => { const p = S.me && S.me.prefs && S.me.prefs.pr; return p && typeof p === "object" ? p : {}; };
+const prState = () => ({ cls: PR.cls, cats: PR.cats === null ? PRCAT_DEF : PR.cats, subs: PR.subs, per: PR.per, or: PR.or, br: PR.br, pct: PR.pct });
+function prLoad() {
+  const p = prSaved(), cs = myClasses();
+  PR.per = PRPER[p.per] && p.per !== "range" ? p.per : "week";                            // a custom date range is a one-off, so it is not remembered
+  PR.cls = Array.isArray(p.cls) ? cs.filter(c => p.cls.includes(c)) : [];
+  if (!PR.cls.length) PR.cls = [cs.includes(I.cls) ? I.cls : cs[0]].filter(Boolean);
+  PR.cats = Array.isArray(p.cats) ? p.cats.filter(k => PRCAT.some(x => x[0] === k)) : null;
+  PR.subs = Array.isArray(p.subs) ? p.subs.map(String) : null;
+  PR.or = p.or === "landscape" ? "landscape" : "portrait";
+  PR.br = p.br !== false;
+  PR.pct = typeof p.pct === "boolean" ? p.pct : prPct();
+  prSent = JSON.stringify(prState());
+}
+const prKeep = () => { if (S.me) S.me.prefs = Object.assign({}, S.me.prefs, { pr: prState() }); };       // this session
+function prSend() {                                                                       // the server copy (only when something changed)
+  prKeep(); const s = JSON.stringify(prState()); if (s === prSent) return; prSent = s;
+  api("POST", "/me/prefs", { key: "pr", value: prState() }).catch(() => { prSent = ""; });
+}
+
+/* ---- what is chosen ---- */
+const prIsSci = x => /\bscience\b/i.test(x) && !/social|computer|political|home/i.test(x);      // default subject: Science (not Social / Computer Science)
+const prUnion = () => [...new Set(PR.cls.flatMap(subjectsOf))];                           // subjects of the ticked classes
+const prSubSel = list => PR.subs === null ? list.filter(prIsSci) : list.filter(x => PR.subs.includes(x));
+const prInchAny = () => PR.cls.some(c => inchargeClasses().includes(c));
+const prCatSel = ia => (PR.cats === null ? PRCAT_DEF : PR.cats).filter(k => { const x = PRCAT.find(y => y[0] === k); return x && (!x[2] || ia); });
+
+const prAllBtns = t => `<span class="row"><button type="button" class="link" data-a="prAll" data-t="${t}" data-on="1">Select all</button><button type="button" class="link" data-a="prAll" data-t="${t}" data-on="0">Unselect all</button></span>`;
 function prHTML() {
-  return `<div class="card" id="prcard"><h3>Reports to submit (PDF)</h3><p class="sub">For the principal: pick the class, the period and what to include. This opens the print dialog; choose “Save as PDF”.</p>
-   <div class="form"><label>Class<select id="prc" data-c="prCls" aria-label="Class"></select></label></div>
+  return `<div class="card" id="prcard"><h3>Reports to submit (PDF)</h3><p class="sub">For the principal: pick one or more classes, the period and what to include. All classes go into one PDF. This opens the print dialog; choose “Save as PDF”. Your choices on this screen are remembered for your profile.</p>
+   <div class="row between"><h4 style="margin:12px 0 0">Classes</h4>${prAllBtns("prcls")}</div><div class="xsets xs2" id="prcls"></div>
    <div class="seg" id="prper">${Object.entries(PRPER).map(([k, v]) => `<button data-a="prPer" data-p="${k}" class="${PR.per === k ? "on" : ""}">${v}</button>`).join("")}</div><div id="prr"></div>
-   <div class="xsets" id="prcats"></div>
-   <h4 style="margin:12px 0 4px">Subjects for notebook &amp; marks records</h4><div class="xsets" id="prsubs"></div>
-   <div class="row"><select id="pror" aria-label="Page"><option value="portrait">Portrait A4</option><option value="landscape">Landscape A4</option></select></div>
-   <label class="cb" style="margin-top:10px"><input type="checkbox" id="prbr" checked> Start each record on a new page</label>
-   <label class="cb" style="margin-top:8px"><input type="checkbox" id="prpct" ${prPct() ? "checked" : ""}> Show percentage column in the marks record <small>(only tests the student appeared in)</small></label>
+   <div class="row between"><h4 style="margin:12px 0 0">Records to include</h4>${prAllBtns("prcats")}</div><div class="xsets" id="prcats"></div><p class="sub" id="prnote"></p>
+   <div class="row between"><h4 style="margin:12px 0 0">Subjects for notebook &amp; marks records</h4>${prAllBtns("prsubs")}</div><div class="xsets" id="prsubs"></div>
+   <div class="row"><select id="pror" data-c="prOpt" aria-label="Page"><option value="portrait">Portrait A4</option><option value="landscape">Landscape A4</option></select></div>
+   <label class="cb" style="margin-top:10px"><input type="checkbox" id="prbr" data-c="prOpt" checked> Start each record on a new page</label>
+   <label class="cb" style="margin-top:8px"><input type="checkbox" id="prpct" data-c="prOpt" checked> Show percentage column in the marks record <small>(only tests the student appeared in)</small></label>
    <p></p><button class="btn" data-a="prGo">${ic("print", 18)} Print / save PDF</button><div class="err" id="prerr" role="alert"></div></div>`;
 }
 function prInit() {
-  const cs = myClasses(); if (!$("prc")) return; if (!cs.includes(PR.cls)) PR.cls = cs.includes(I.cls) ? I.cls : cs[0];
-  $("prc").innerHTML = cs.map(c => `<option ${c === PR.cls ? "selected" : ""}>${esc(c)}</option>`).join(""); prCats(); prSubs(); prRangeUI();
+  if (!$("prcls")) return;
+  if (!myClasses().length) { $("prcls").innerHTML = `<p class="sub">No classes are assigned to you yet.</p>`; return; }
+  prLoad(); prClsDraw(); prCats(); prSubs(); prRangeUI();
+  document.querySelectorAll("#prper button").forEach(x => x.classList.toggle("on", x.dataset.p === PR.per));
+  $("pror").value = PR.or; $("prbr").checked = PR.br; $("prpct").checked = PR.pct;
 }
+function prClsDraw() { $("prcls").innerHTML = myClasses().map(c => `<label class="cb"><input type="checkbox" data-c="prClsChk" value="${esc(c)}" ${PR.cls.includes(c) ? "checked" : ""}> ${esc(c)}</label>`).join(""); }
 function prSubs() {
-  const el = $("prsubs"); if (!el) return; const all = subjectsOf(PR.cls), sel = PR.sel[PR.cls] || all;
-  el.innerHTML = all.length ? all.map(x => `<label class="cb"><input type="checkbox" data-c="prSub" value="${esc(x)}" ${sel.includes(x) ? "checked" : ""}> ${esc(x)}</label>`).join("") : `<p class="sub">No subjects assigned for this class.</p>`;
+  const el = $("prsubs"); if (!el) return; const list = prUnion(), on = prSubSel(list);
+  el.innerHTML = list.length ? list.map(x => `<label class="cb"><input type="checkbox" data-c="prSub" value="${esc(x)}" ${on.includes(x) ? "checked" : ""}> ${esc(x)}</label>`).join("") : `<p class="sub">${PR.cls.length ? "No subjects are assigned to you in the ticked classes." : "Tick a class first."}</p>`;
 }
-A.prSub = () => { PR.sel[PR.cls] = [...document.querySelectorAll("#prsubs input:checked")].map(i => i.value); };
 function prCats() {
-  const inch = inchargeClasses().includes(PR.cls), all = [["nb", "Notebook record"], ["mk", "Marks record (tests)"], ["cl", "Parent calls record", 1], ["cr", "Class record (summary per student)", 1], ["fi", "Fines & dues", 1], ["at", "Attendance", 1]];
-  $("prcats").innerHTML = all.filter(x => !x[2] || inch).map(([k, v]) => `<label class="cb"><input type="checkbox" value="${k}" ${["nb", "mk", "cl"].includes(k) ? "checked" : ""}> ${v}</label>`).join("");
+  const ia = prInchAny(), on = prCatSel(ia), inch = inchargeClasses();
+  $("prcats").innerHTML = PRCAT.filter(x => !x[2] || ia).map(([k, v]) => `<label class="cb"><input type="checkbox" data-c="prCat" value="${k}" ${on.includes(k) ? "checked" : ""}> ${v}</label>`).join("");
+  $("prnote").textContent = ia && PR.cls.some(c => !inch.includes(c)) ? "Calls, class record, fines and attendance are included only for the classes you are incharge of." : "";
 }
 function prRangeUI() { $("prr").innerHTML = PR.per === "range" ? `<div class="row"><label class="fl">From<input id="prf" type="date" value="${today()}"></label><label class="fl">To<input id="prt" type="date" value="${today()}"></label></div>` : `<p class="sub">${esc(fmtFull(prRange().from))} – ${esc(fmtFull(prRange().to))} (weeks run Monday to Sunday)</p>`; }
-A.prCls = b => { PR.cls = b.value; prCats(); prSubs(); };
-A.prPer = b => { PR.per = b.dataset.p; document.querySelectorAll("#prper button").forEach(x => x.classList.toggle("on", x === b)); prRangeUI(); };
 
-A.prGo = b => busy(b, async () => {
-  $("prerr").textContent = "";
-  try {
-    const c = PR.cls, inch = inchargeClasses().includes(c), allSubs = subjectsOf(c), chosen = [...document.querySelectorAll("#prsubs input:checked")].map(i => i.value), subs = allSubs.filter(x => chosen.includes(x)), rg = prRange(), cats = [...document.querySelectorAll("#prcats input:checked")].map(i => i.value);
-    const pcOn = !!($("prpct") && $("prpct").checked); try { localStorage.prpct = pcOn ? "1" : "0"; } catch { }
-    if (!cats.length) throw new Error("Tick at least one record.");
-    if ((cats.includes("nb") || cats.includes("mk")) && !subs.length) throw new Error("Tick at least one subject for the notebook / marks records.");
-    await load([...allSubs.flatMap(s => [P.marks(c, s), P.nb(c, s), P.syl(c, s)]), ...(inch ? ["fines", "calls", "fees", "attendance"].map(k => P.k(k, c)) : [])], true);
+/* ---- screen actions ---- */
+const prTick = id => [...document.querySelectorAll(`#${id} input:checked`)].map(i => i.value);
+const prShown = id => [...document.querySelectorAll(`#${id} input`)].map(i => i.value);
+const prMerge = (old, shown, ticked) => [...old.filter(x => !shown.includes(x)), ...ticked];          // choices for items not on screen right now are kept
+A.prClsChk = () => { const t = prTick("prcls"); PR.cls = myClasses().filter(c => t.includes(c)); prCats(); prSubs(); prKeep(); };
+A.prCat = () => { const ia = prInchAny(); PR.cats = prMerge(PR.cats === null ? PRCAT_DEF : PR.cats, PRCAT.filter(x => !x[2] || ia).map(x => x[0]), prTick("prcats")); prKeep(); };
+A.prSub = () => { PR.subs = prMerge(PR.subs || [], prShown("prsubs"), prTick("prsubs")); prKeep(); };
+A.prAll = b => { const on = b.dataset.on === "1", t = b.dataset.t; document.querySelectorAll(`#${t} input[type=checkbox]`).forEach(x => x.checked = on); ({ prcls: A.prClsChk, prcats: A.prCat, prsubs: A.prSub })[t](); };
+A.prOpt = () => { PR.or = $("pror").value; PR.br = $("prbr").checked; PR.pct = $("prpct").checked; prKeep(); };
+A.prPer = b => { PR.per = b.dataset.p; document.querySelectorAll("#prper button").forEach(x => x.classList.toggle("on", x === b)); prRangeUI(); prKeep(); };
+
+/* ---- one class = one block of the PDF (same sections as before) ---- */
+async function prClass(c, rg, cats, chosen, pcOn) {
+  const inch = inchargeClasses().includes(c), allSubs = subjectsOf(c), subs = allSubs.filter(x => chosen.includes(x));
+  await load([...allSubs.flatMap(s => [P.marks(c, s), P.nb(c, s), P.syl(c, s)]), ...(inch ? ["fines", "calls", "fees", "attendance"].map(k => P.k(k, c)) : [])], true);
     const inR = d => !!d && d >= rg.from && d <= rg.to, stu = classStudents(c), pass = S.cfg.passPercent, sec = [];
     const tbl = (head, rows, cls = "") => `<table class="pt ${cls}"><thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("") || `<tr><td colspan="${head.length}">Nothing recorded in this period.</td></tr>`}</tbody></table>`;
     const tr = cells => `<tr>${cells.map(x => `<td>${x}</td>`).join("")}</tr>`;
@@ -1250,6 +1299,7 @@ A.prGo = b => busy(b, async () => {
 
     if (cats.includes("nb")) {
       let h = `<h3>Notebook checking record</h3>`;
+      if (!subs.length) h += `<p class="sub">None of the selected subjects is taught by you in this class.</p>`;
       subs.forEach(sub => {
         const ch = (D[P.syl(c, sub)] || {}).chapters || [], tc = ch.filter(taught).length, en = (D[P.nb(c, sub)] || {}).entries || {}, dates = Object.keys(en).filter(inR).sort();
         h += `<h4>${esc(sub)}</h4>`; if (!tc) { h += `<p class="sub">No chapters set for this subject.</p>`; return; }
@@ -1261,6 +1311,7 @@ A.prGo = b => busy(b, async () => {
     }
     if (cats.includes("mk")) {
       let h = `<h3>Marks record</h3>` + (pcOn ? `<p class="sub">Percentage = marks obtained ÷ maximum marks of the tests the student appeared in. Absent or not-entered tests are left out; (3/4) means appeared in 3 of 4 tests.</p>` : "");
+      if (!subs.length) h += `<p class="sub">None of the selected subjects is taught by you in this class.</p>`;
       subs.forEach(sub => {
         const ts = mkTests(sub); h += `<h4>${esc(sub)}</h4>`; if (!ts.length) { h += `<p class="sub">No test held in this period.</p>`; return; }
         const rows = stu.map(s => { let got = 0, out = 0, n = 0; const cells = ts.map(x => { const e = x.ms[s.id]; if (!e) return ""; if (e.ab) return "Ab"; if (e.g) return esc(e.g); if (!numE(e)) return ""; got += e.m; out += e.max; n++; const p = e.m / e.max * 100; return `<span class="${p < pass ? "fail" : ""}">${e.m}</span>`; }); return tr([esc(s.name), ...cells, ...(pcOn ? [out ? `<b>${fmt1(got / out * 100)}%</b> <small>(${n}/${ts.length})</small>` : "—"] : [])]); });
@@ -1294,7 +1345,20 @@ A.prGo = b => busy(b, async () => {
     }
     const col = TCOL.Teal, head = `<div class="msh">${S.logo ? `<img src="${S.logo}" alt="">` : ""}<div><b>${esc(S.cfg.school)}</b><div>${rg.kind} report · Class ${esc(c)}</div><small>${esc(fmtFull(rg.from))} – ${esc(fmtFull(rg.to))}</small></div></div>`;
     const foot = `<div class="sig"><span>${S.sig ? `<img class="sgi" src="${S.sig}" alt="">` : ""}Prepared by ${esc(S.me.name)}</span><span>Principal</span></div><p class="sub rpf">Generated on ${esc(fmtFull(today()))}</p>`;
-    printHTML(`<div class="rp msx" style="--ac:${col}">${head}${sec.map(s => `<section class="rps${$("prbr").checked ? " brk" : ""}">${s}</section>`).join("")}${foot}</div>`, `@page{size:A4 ${$("pror").value};margin:12mm}`);
+    return head + sec.map(s => `<section class="rps${PR.br ? " brk" : ""}">${s}</section>`).join("") + foot;
+}
+
+A.prGo = b => busy(b, async () => {
+  $("prerr").textContent = "";
+  try {
+    const cls = myClasses().filter(c => PR.cls.includes(c)); if (!cls.length) throw new Error("Tick at least one class.");
+    const cats = prCatSel(prInchAny()), chosen = prSubSel(prUnion()), rg = prRange();
+    if (!cats.length) throw new Error("Tick at least one record.");
+    if ((cats.includes("nb") || cats.includes("mk")) && !chosen.length) throw new Error("Tick at least one subject for the notebook / marks records.");
+    prSend();
+    const parts = [];
+    for (let i = 0; i < cls.length; i++) { if (cls.length > 1) toast(`Preparing class ${cls[i]} (${i + 1} of ${cls.length})`); parts.push(await prClass(cls[i], rg, cats, chosen, PR.pct)); }
+    printHTML(`<div class="rp msx" style="--ac:${TCOL.Teal}">${parts.map(h => `<div class="prc">${h}</div>`).join("")}</div>`, `@page{size:A4 ${PR.or};margin:12mm}`);
   } catch (e) { $("prerr").textContent = e.message; }
 });
 
@@ -1494,12 +1558,12 @@ function cFine(host) {
   host.innerHTML = `<div class="kpis"><div class="kpi"><small>Pending</small><b>${rupee(due)}</b></div><div class="kpi"><small>Collected</small><b>${rupee(got)}</b></div><div class="kpi ${def ? "bad" : ""}"><small>Students with dues</small><b>${def}</b></div></div><div id="fent"></div><div id="flog"></div>`;
   entry($("fent"), { id: "f", cls: C.cls, counter: false, done: () => false, tools: `<button class="btn alt sm" data-a="fMulti">Fine several students</button>`, note: "Tap a student to log a fine or an I-card / other due. Red badges show what is still pending.", tail: s => { const d = fineDue(C.cls, s.id); return d ? `<span class="pill bad">${rupee(d)} due</span>` : ""; }, pick: fOpen }); logDraw("fines");
 }
-function fOpen(id) {
+function fOpen(id, saved) {
   const s = stuById(id), rows = fineRows(C.cls, id).sort((a, b) => b.date.localeCompare(a.date));
-  sheet(`<h2>${esc(s.name)}</h2><p class="sub">Pending ${rupee(fineDue(C.cls, id))} · Paid ${rupee(rows.filter(f => f.paid).reduce((n, f) => n + f.amt, 0))}</p>
+  sheet(`<h2>${esc(s.name)}</h2><p class="sub">Pending ${rupee(fineDue(C.cls, id))} · Paid ${rupee(rows.filter(f => f.paid).reduce((n, f) => n + f.amt, 0))}</p>${okLine(saved)}
    ${rows.length ? `<div class="hist">${rows.slice(0, 6).map(f => `<div class="hr"><span>${fmtD(f.date)} · ${FTYPE[f.type]}${f.r ? " · " + esc(f.r) : ""}</span><b>${rupee(f.amt)}</b><button class="link" data-a="fPay" data-id="${esc(f.id)}" data-s="${esc(id)}">${f.paid ? "Paid ✓ undo" : "Mark paid"}</button></div>`).join("")}</div>` : ""}
    <div class="row"><select id="ft" data-c="fType" aria-label="Type">${Object.entries(FTYPE).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select><input id="fa" type="number" inputmode="decimal" placeholder="Amount ₹" value="${S.cfg.nonEnglishFine || ""}" aria-label="Amount" autofocus><input id="fd" type="date" value="${today()}" aria-label="Date"></div>
-   <p><input id="fr" placeholder="Remark (optional)" style="width:100%"></p><div class="row"><button class="btn" data-a="fSave" data-id="${esc(id)}" style="flex:2">Save &amp; next</button><button class="btn alt" data-a="fNext" data-id="${esc(id)}">Skip</button></div><div class="err" id="e2"></div>`);
+   <p><input id="fr" placeholder="Remark (optional)" style="width:100%"></p>${snRow("fSave", "fNext", id)}<div class="err" id="e2"></div>`);
 }
 const FLAST = {};
 A.fType = b => { $("fa").value = b.value === "nonEnglish" ? S.cfg.nonEnglishFine || "" : FLAST[b.value] || ""; };
@@ -1517,12 +1581,12 @@ A.fmSave = () => {
   patchQAll(P.k("fines", cls), ids.map((sid, i) => ({ k: "items." + uid("f") + i, v: { sid, type, amt, date, paid: 0, r, by: S.me.name, t } })), e => { toast("Some fines were not saved: " + e.message, true); if (C.cls === cls && $("cbody")) cTab(); });
   dirty = false; closeSheet(true); cFine($("cbody")); toast(ids.length + " fines saved");
 };
-A.fNext = b => { if (!closeSheet()) return; const n = entryNext("f", b.dataset.id); if (n) fOpen(n.id); };
+A.fNext = b => { if (!closeSheet()) return; const n = entryNext("f", b.dataset.id); n ? fOpen(n.id) : toast("No more students."); };
 A.fSave = b => busy(b, async () => {
   const amt = +$("fa").value; if (!(amt > 0)) return $("e2").textContent = "Enter an amount.";
   const id = uid("f"), sid = b.dataset.id; FLAST[$("ft").value] = amt;
   const cls = C.cls; patchQ(P.k("fines", cls), [{ k: "items." + id, v: { sid, type: $("ft").value, amt, date: $("fd").value, paid: 0, r: $("fr").value.trim(), by: S.me.name, t: Date.now() } }], e => { toast("A fine was not saved: " + e.message, true); if (C.cls === cls && $("cbody")) cTab(); });
-  dirty = false; cFine($("cbody")); const n = entryNext("f", sid); n ? fOpen(n.id) : closeSheet(true); toast("Saved");
+  dirty = false; cFine($("cbody")); fOpen(sid, true);          // stays on this student: add another fine, or tap Next
 });
 A.fPay = b => {
   const f = FD("fines", C.cls).items[b.dataset.id], cls = C.cls;
@@ -1602,11 +1666,11 @@ A.cPick = b => callOpen(b.dataset.id, b.dataset.k);
 A.cRespCh = b => { if ($("cfee")) return cKApply(); const w = $("cuw"); if (w) w.classList.toggle("hide", b.value !== "Will deposit until"); };
 A.cEsCh = b => { const e = $("epk"); if (e) e.classList.toggle("hide", b.value !== "Picked"); };
 /* one call sheet for both kinds: tick Feedback, Fee or both; date and status are common */
-function callOpen(id, kind) {
+function callOpen(id, kind, saved) {
   const s = stuById(id), y = ayStart(), fc = fyCalc(C.cls, y, id), r = stats(C.cls).rows.find(x => x.s.id === id), wk = ymd(new Date(Date.now() + 7 * 864e5));
   CS = kind ? { fb: kind === "fb", fee: kind === "fee" } : Object.assign({ fb: true, fee: false }, C.ks); if (kind) C.ks = Object.assign({}, CS);
   const hist = k => { const h = callsOfKind(C.cls, k, id).slice(0, 3); return h.length ? `<div class="hist">${h.map(c => `<div class="hr"><span>${esc(fmtD(c.date))} · ${esc(callTxt(c).replace(/^(Fee call|Feedback) · /, ""))}${c.r ? " · " + esc(c.r) : ""}${grBadge(c)}</span></div>`).join("")}</div>` : `<p class="sub">No ${k === "fee" ? "fee" : "feedback"} calls yet.</p>`; };
-  sheet(`<h2>${esc(s.name)} <small>Parent call</small></h2>
+  sheet(`<h2>${esc(s.name)} <small>Parent call</small></h2>${okLine(saved)}
    <div class="row between ckrow"><b>Calling for</b><span class="row"><button type="button" class="chip" id="ckfb" data-a="cKT" data-k="fb">Feedback</button><button type="button" class="chip" id="ckfee" data-a="cKT" data-k="fee">Fee</button></span></div>
    <div id="chfb" class="hide"><p class="sub" style="margin:8px 0 2px"><b>Feedback calls</b></p>${r && r.risk.length ? `<p>${r.risk.map(x => pill(x, "bad")).join(" ")}</p>` : ""}${hist("fb")}</div>
    <div id="chfee" class="hide"><p class="sub" style="margin:8px 0 2px"><b>Fee calls</b></p>${fc.r ? `<p>${pill(fyText(C.cls, y, id))} ${fc.owedM > 0 ? pill(fyM(fc.owedM) + " due", "bad") : ""}${fc.bal != null ? " " + pill("₹" + fc.bal + " yearly due") : ""}</p>` : `<p class="sub">No fee record for ${fyLab(y)} yet.</p>`}${hist("fee")}</div>
@@ -1614,7 +1678,7 @@ function callOpen(id, kind) {
     <div id="cfb" class="hide"><input id="cn" placeholder="Remarks for feedback (optional)"><div class="cpk"><input id="cr" type="hidden" value="${FB_RESP[0]}"><div class="row chips">${FB_RESP.map((x, i) => `<button type="button" class="chip${i ? "" : " on"}" data-a="cChip" data-f="cr" data-v="${esc(x)}">${esc(x)}</button>`).join("")}</div><textarea id="cgt" rows="3" placeholder="Grievance (leave empty if none)" aria-label="Grievance"></textarea></div></div>
     <div id="cfee" class="hide"><input id="cfn" placeholder="Remarks for fee (optional)"><div class="cpk"><input id="cfr" type="hidden" value="${FEE_RESP[0]}"><div class="row chips">${FEE_RESP.map((x, i) => `<button type="button" class="chip${i ? "" : " on"}" data-a="cChip" data-f="cfr" data-v="${esc(x)}">${esc(x)}</button>`).join("")}</div><div id="cuw" class="hide"><label>Will deposit until<input id="cu" type="date" value="${wk}"></label></div></div></div></div>
    <div class="row chips"><small class="sub">Parent did not answer, log in one tap:</small>${CALL_ST.slice(1).map(x => `<button type="button" class="chip" data-a="cQuick" data-s="${esc(x)}" data-id="${esc(id)}">${esc(x)}</button>`).join("")}</div>
-   <p></p><div class="row"><button class="btn" data-a="cSave" data-id="${esc(id)}" style="flex:2">Save &amp; next</button><button class="btn alt" data-a="cSkip" data-id="${esc(id)}">Skip</button></div><div class="err" id="e2"></div>`);
+   <p></p>${snRow("cSave", "cSkip", id)}<div class="err" id="e2"></div>`);
   cKApply();
 }
 function cKApply() {
@@ -1626,9 +1690,10 @@ function cKApply() {
 A.cKT = b => { CS[b.dataset.k] = !CS[b.dataset.k]; C.ks = Object.assign({}, CS); cKApply(); };
 A.cStCh = () => cKApply();
 A.cChip = b => { $(b.dataset.f).value = b.dataset.v; b.parentNode.querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x === b)); cKApply(); };
-A.cQuick = b => { $("cs").value = b.dataset.s; A.cSave(b); };
-A.cSkip = b => { if (!closeSheet()) return; const n = entryNext("c", b.dataset.id); if (n) callOpen(n.id); };
-A.cSave = b => {
+A.cQuick = b => { $("cs").value = b.dataset.s; cDo(b, true); };          // one-tap "did not answer" logs the call and moves on
+A.cSkip = b => { if (!closeSheet()) return; const n = entryNext("c", b.dataset.id); n ? callOpen(n.id) : toast("No more students to call."); };
+A.cSave = b => cDo(b, false);
+const cDo = (b, adv) => {
   const sid = b.dataset.id, date = $("cd").value, st = $("cs").value, pk = st === "Picked", cls = C.cls, ops = [];
   if (!CS.fb && !CS.fee) return $("e2").textContent = "Select Feedback, Fee or both.";
   if (!date) return $("e2").textContent = "Pick the call date.";
@@ -1637,7 +1702,8 @@ A.cSave = b => {
   if (CS.fb) { const v = Object.assign({}, base, { resp: pk ? $("cr").value : st, r: $("cn").value.trim() }), g = pk ? $("cgt").value.trim() : ""; if (g) { v.gr = g; v.grs = 0; gr = true; } ops.push({ k: "items." + uid("c"), v }); }
   if (CS.fee) { const v = Object.assign({}, base, { kind: "fee", resp: pk ? $("cfr").value : st, r: $("cfn").value.trim() }); if (pk && v.resp === "Will deposit until") v.until = $("cu").value; ops.push({ k: "items." + uid("c"), v }); }
   patchQ(P.k("calls", cls), ops, e => { toast("A call was not saved: " + e.message, true); if (C.cls === cls && $("cbody")) cTab(); });
-  dirty = false; cCall($("cbody")); const n = entryNext("c", sid); n ? callOpen(n.id) : closeSheet(true);
+  dirty = false; cCall($("cbody"));
+  if (adv) { const n = entryNext("c", sid); n ? callOpen(n.id) : closeSheet(true); } else callOpen(sid, undefined, true);       // Save stays on this student
   toast(gr ? "Call and grievance logged" : ops.length > 1 ? "Feedback and fee calls logged" : "Call logged");
 };
 /* grievances: mark resolved */
@@ -1745,17 +1811,17 @@ function cFee(host) {
 A.fYear = b => { C.fy = +b.value; cFee($("cbody")); };
 const fyPayLine = r => { const p = (r && r.pays) || []; return p.length ? `<div class="li"><span>Payments</span><b>${p.slice(-3).map(x => (x.d ? fmtD(x.d) + " · " : "") + rupee(x.a)).join(" , ")}${p.length > 3 ? " …" : ""}</b></div>` : ""; };
 let FY = {};
-function feeOpen(id) {
+function feeOpen(id, saved) {
   const y = C.fy, r = fyRec(C.cls, y, id) || {};
   FY = { sid: id, y, ms: Object.assign({}, r.months), pays: (r.pays || []).map(p => ({ d: p.d || "", a: p.a })) };
   if (!FY.pays.length && r.paid > 0) FY.pays.push({ d: "", a: r.paid });          // older record: only a total was saved
-  sheet(`<h2>${esc(stuById(id).name)}</h2><p class="sub">Fees ${fyLab(y)} · <span id="fytxt"></span></p><div id="fygrid" class="mgrid"></div>
+  sheet(`<h2>${esc(stuById(id).name)}</h2><p class="sub">Fees ${fyLab(y)} · <span id="fytxt"></span></p>${okLine(saved)}<div id="fygrid" class="mgrid"></div>
    <p class="sub">Tap a month: all months up to it turn green. Tap the last green month again for half paid, once more to unmark it.</p>
    <div class="row chips">${[0, 1, 2, 3].map(q => `<button class="chip" data-a="fyQ" data-q="${q}">Quarter ${q + 1} <small>${MN[q * 3]}–${MN[q * 3 + 2]}</small></button>`).join("")}</div>
    <h4>Amounts (optional)</h4><div class="row"><input id="fyt" type="number" inputmode="decimal" placeholder="Total fee for the year ₹" value="${r.total || ""}" aria-label="Total fee for the year"></div>
    <h4>Payments (optional)</h4><div id="fypl"></div><button class="btn alt sm" data-a="fyPayAdd">+ Add payment</button>
    <p class="sub" id="fydue"></p><button class="btn alt sm" data-a="fyAmt">Mark months from the paid amount</button>
-   <p></p><div class="row"><button class="btn" data-a="fySave" style="flex:2">Save &amp; next</button><button class="btn alt" data-a="fyClear">Clear</button></div><div class="err" id="e2"></div>`);
+   <p></p>${snRow("fySave", "fyNext")}<p></p><button class="btn alt sm" data-a="fyClear">Clear</button><div class="err" id="e2"></div>`);
   fyGrid(); fyPays(); $("fyt").oninput = fyDue;
 }
 function fyGrid() {
@@ -1799,8 +1865,9 @@ A.fySave = b => busy(b, async () => {
   const has = Object.keys(FY.ms).length || total || paid != null;
   const v = has ? Object.assign({ months: FY.ms, by: S.me.name, t: Date.now() }, total ? { total } : {}, paid != null ? { paid, pays } : {}) : null;
   const cls = C.cls; patchQ(P.k("fees", cls), [{ k: `${fyKey(FY.y)}.${sid}`, v }], e => { toast("Fee entry was not saved: " + e.message, true); if (C.cls === cls && $("cbody")) cTab(); });
-  dirty = false; cFee($("cbody")); const n = entryNext("e", sid); n ? feeOpen(n.id) : closeSheet(true); toast("Saved");
+  dirty = false; cFee($("cbody")); feeOpen(sid, true);
 });
+A.fyNext = () => { if (!closeSheet()) return; const n = entryNext("e", FY.sid); n ? feeOpen(n.id) : toast("No more students."); };
 A.fyClear = () => {
   if (!confirm("Remove this student's fee record for the year?")) return;
   const cls = C.cls; patchQ(P.k("fees", cls), [{ k: `${fyKey(FY.y)}.${FY.sid}`, v: null }], e => { toast("Not cleared: " + e.message, true); if (C.cls === cls && $("cbody")) cTab(); });
@@ -1822,18 +1889,22 @@ A.aZero = () => {
   patchQAll(P.k("attendance", cls), rest.map(s => ({ k: `${am}.${s.id}`, v: { a: 0, l: 0, by: S.me.name, t } })), e => { toast("Attendance not saved: " + e.message, true); if (C.cls === cls && $("aent")) cAtt($("cbody")); });
   entryDraw("a"); toast(rest.length + " students recorded as 0 absent");
 };
-A.aQuick = b => { $("aa").value = b.dataset.n; A.aSave($("sheet").querySelector("[data-a=aSave]")); };
+A.aQuick = b => { $("aa").value = b.dataset.n; aDo($("sheet").querySelector("[data-a=aSave]"), true); };          // one-tap "N absent" saves and moves on
 A.aMonth = b => { if (b.value) { C.am = b.value; cAtt($("cbody")); } };
 A.aWd = b => { const cls = C.cls; patchQ(P.k("attendance", cls), [{ k: `${C.am}._wd`, v: b.value === "" ? null : +b.value }], e => toast("Working days not saved: " + e.message, true)); toast("Working days saved"); };
-function aOpen(id) {
+function aOpen(id, saved) {
   const a = attOf(C.cls, C.am, id) || {};
-  sheet(`<h2>${esc(stuById(id).name)}</h2><p class="sub">${esc(monthLabel(C.am))}</p><div class="row"><label class="fl">Days absent<input id="aa" type="number" inputmode="numeric" enterkeyhint="next" min="0" value="${a.a ?? ""}" placeholder="0" autofocus></label><label class="fl">Leaves taken<input id="al" type="number" inputmode="numeric" enterkeyhint="done" min="0" value="${a.l ?? ""}" placeholder="0"></label></div><div class="row chips">${[0, 1, 2, 3, 4].map(n => `<button type="button" class="chip" data-a="aQuick" data-n="${n}">${n} absent</button>`).join("")}</div><p></p><div class="row"><button class="btn" data-a="aSave" data-id="${esc(id)}" style="flex:2">Save &amp; next</button>${a.t ? `<button class="btn alt" data-a="aClear" data-id="${esc(id)}">Clear</button>` : ""}</div><div class="err" id="e2"></div>`);
-  $("sheet").onkeydown = ev => { if (ev.key === "Enter") A.aSave($("sheet").querySelector("[data-a=aSave]")); };
+  sheet(`<h2>${esc(stuById(id).name)}</h2><p class="sub">${esc(monthLabel(C.am))}</p>${okLine(saved)}<div class="row"><label class="fl">Days absent<input id="aa" type="number" inputmode="numeric" enterkeyhint="next" min="0" value="${a.a ?? ""}" placeholder="0" autofocus></label><label class="fl">Leaves taken<input id="al" type="number" inputmode="numeric" enterkeyhint="done" min="0" value="${a.l ?? ""}" placeholder="0"></label></div><div class="row chips">${[0, 1, 2, 3, 4].map(n => `<button type="button" class="chip" data-a="aQuick" data-n="${n}">${n} absent</button>`).join("")}</div><p></p>${snRow("aSave", "aNext", id)}${a.t ? `<p></p><button class="btn alt sm" data-a="aClear" data-id="${esc(id)}">Clear</button>` : ""}<div class="err" id="e2"></div>`);
+  $("sheet").onkeydown = ev => { if (ev.key === "Enter" && ev.target.tagName !== "BUTTON") A.aSave($("sheet").querySelector("[data-a=aSave]")); };
+  if (saved) { const nb = $("sheet").querySelector("[data-a=aNext]"); if (nb) nb.focus(); }
 }
-A.aSave = b => busy(b, async () => {
+A.aSave = b => aDo(b, false);
+A.aNext = b => { if (!closeSheet()) return; const n = entryNext("a", b.dataset.id); n ? aOpen(n.id) : toast("No more students without an entry."); };
+const aDo = (b, adv) => busy(b, async () => {
   const sid = b.dataset.id, a = +$("aa").value || 0, l = +$("al").value || 0; if (a < 0 || l < 0 || a > 31 || l > 31) return $("e2").textContent = "Enter days between 0 and 31.";
   const cls = C.cls; patchQ(P.k("attendance", cls), [{ k: `${C.am}.${sid}`, v: { a, l, by: S.me.name, t: Date.now() } }], e => { toast("Attendance was not saved: " + e.message, true); if (C.cls === cls && $("aent")) cAtt($("cbody")); });
-  dirty = false; entryDraw("a"); const n = entryNext("a", sid); n ? aOpen(n.id) : closeSheet(true);
+  dirty = false; entryDraw("a");
+  if (adv) { const n = entryNext("a", sid); n ? aOpen(n.id) : closeSheet(true); } else aOpen(sid, true);          // Save stays on this student
 });
 A.aClear = b => { const cls = C.cls; patchQ(P.k("attendance", cls), [{ k: `${C.am}.${b.dataset.id}`, v: null }], e => { toast("Not cleared: " + e.message, true); if (C.cls === cls && $("aent")) cAtt($("cbody")); }); entryDraw("a"); closeSheet(true); };
 function attRows(cls, sid, y = ayStart()) {
