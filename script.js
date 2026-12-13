@@ -1,4 +1,4 @@
-/* ===== core.js ===== */
+/* ===== core.js ===== */ 
 /* ===== CONFIG: your Cloudflare Worker URL ===== */
 const WORKER_URL = localStorage.apiUrl || "https://school-api.anmolvirk1997.workers.dev";
 
